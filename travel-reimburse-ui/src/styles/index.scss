@@ -1,0 +1,207 @@
+@use './variables.scss' as *;
+
+body {
+  overflow-x: hidden;
+  font-size: 14px;
+  color: var(--text-regular);
+}
+
+// 滚动条
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: $gray-300;
+  border-radius: 3px;
+  transition: background 0.2s;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: $gray-400;
+}
+
+// ── Element Plus 全局微调 ──
+
+// 表格：去掉默认边框，hover 高亮更克制
+.el-table {
+  --el-table-border-color: #{$gray-100};
+  --el-table-header-bg-color: #{$gray-50};
+  --el-table-header-text-color: #{$gray-700};
+  --el-table-row-hover-bg-color: #{rgba(91, 107, 245, 0.04)};
+  --el-table-border: none;
+  --el-table-cell-padding: 12px 14px;        // 加大行内边距，呼吸感更好
+  border: none;
+  font-size: 13.5px;
+
+  th.el-table__cell {
+    font-weight: 600;
+    background: $gray-50 !important;
+    color: $gray-700;
+    border-bottom: 1px solid $gray-200;
+    font-size: 13px;
+    letter-spacing: 0.2px;
+  }
+  td.el-table__cell {
+    border-bottom: 1px solid $gray-100;
+  }
+  .cell {
+    padding: 12px 14px;                      // 加大单元格内边距
+    line-height: 1.6;
+  }
+  .el-table__row:hover > td.el-table__cell {
+    background: rgba(91, 107, 245, 0.03) !important;
+  }
+  // 空数据状态
+  .el-table__empty-block {
+    background: transparent;
+    min-height: 200px;
+  }
+  .el-table__empty-text {
+    color: $gray-400;
+    font-size: 13px;
+    line-height: 1.6;
+  }
+}
+
+// 按钮：更克制的圆角 + hover 反馈
+.el-button {
+  font-weight: 500;
+  --el-button-border-radius: 8px;
+  transition: all 0.18s;
+  &.el-button--primary {
+    --el-button-bg-color: #{$brand-primary};
+    --el-button-border-color: #{$brand-primary};
+    --el-button-hover-bg-color: #6877f7;
+    --el-button-hover-border-color: #6877f7;
+    --el-button-active-bg-color: #{$brand-primary-2};
+    --el-button-active-border-color: #{$brand-primary-2};
+    box-shadow: 0 2px 6px rgba(91, 107, 245, 0.18);
+    &:hover { box-shadow: 0 4px 12px rgba(91, 107, 245, 0.28); }
+  }
+  &.el-button--small { --el-button-border-radius: 6px; }
+}
+
+// 输入框 / 选择器 / 日期选择器：统一视觉
+.el-input__wrapper,
+.el-select__wrapper,
+.el-date-editor.el-input__wrapper {
+  border-radius: 8px !important;
+  box-shadow: 0 0 0 1px $gray-200 inset !important;
+  transition: box-shadow 0.18s, background 0.18s;
+  &:hover {
+    box-shadow: 0 0 0 1px $gray-300 inset !important;
+  }
+  &.is-focus {
+    box-shadow: 0 0 0 1px $brand-primary inset, 0 0 0 3px rgba(91, 107, 245, 0.12) !important;
+  }
+}
+
+// 弹窗：更克制的圆角 + 阴影
+.el-dialog {
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: 0 24px 64px rgba(15, 23, 42, 0.18);
+  .el-dialog__header {
+    padding: 18px 24px;
+    margin: 0;
+    border-bottom: 1px solid $gray-100;
+  }
+  .el-dialog__title {
+    font-size: 16px;
+    font-weight: 600;
+    color: $gray-900;
+  }
+  .el-dialog__body {
+    padding: 22px 24px;
+  }
+  .el-dialog__footer {
+    padding: 14px 24px 18px;
+    border-top: 1px solid $gray-100;
+  }
+  .el-dialog__headerbtn {
+    top: 18px;
+    right: 18px;
+    .el-dialog__close {
+      color: $gray-400;
+      font-size: 18px;
+    }
+  }
+}
+
+// 标签
+.el-tag {
+  border-radius: 4px;
+  font-weight: 500;
+}
+
+// 提示框
+.el-message-box {
+  border-radius: 12px;
+  box-shadow: 0 16px 48px rgba(15, 23, 42, 0.18);
+  .el-message-box__header {
+    padding: 18px 20px 0;
+  }
+  .el-message-box__content {
+    padding: 16px 20px;
+  }
+  .el-message-box__btns {
+    padding: 8px 20px 18px;
+  }
+}
+
+// 分页
+.el-pagination {
+  --el-pagination-button-bg-color: #fff;
+  --el-pagination-button-color: #{$gray-700};
+  --el-pagination-button-border-color: #{$gray-200};
+  --el-pagination-button-disabled-bg-color: #fff;
+  --el-pagination-hover-color: #{$brand-primary};
+  .btn-prev, .btn-next, .el-pager li {
+    border-radius: 6px;
+    margin: 0 2px;
+  }
+  .el-pager li.is-active {
+    background: $brand-primary;
+    color: #fff;
+  }
+}
+
+// 表单项标签
+.el-form-item__label {
+  font-weight: 500;
+  color: $gray-700;
+}
+
+// 面包屑
+.el-breadcrumb {
+  font-size: 13px;
+  .el-breadcrumb__item:last-child .el-breadcrumb__inner {
+    color: $gray-700;
+    font-weight: 500;
+  }
+}
+
+// 卡片
+.el-card {
+  border-radius: $radius-md;
+  border: none;
+  box-shadow: $shadow-card;
+}
+
+// 通知
+.el-notification {
+  border-radius: $radius-md;
+  box-shadow: $shadow-elevated;
+}
+
+.custom-tree-node {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 14px;
+  padding-right: 8px;
+}

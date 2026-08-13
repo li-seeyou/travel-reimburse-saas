@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yuntu.tenant.user.mapper.EmployeeMapper">
+
+    <select id="selectEmployeePageWithDept" resultType="com.yuntu.tenant.user.vo.EmployeeVO">
+        SELECT e.*, d.dept_name AS deptName
+        FROM sys_employee e
+        LEFT JOIN sys_department d ON e.dept_id = d.id
+        <where>
+            <if test="tenantId != null and tenantId > 0">
+                AND e.tenant_id = #{tenantId}
+            </if>
+            AND e.role_key NOT IN ('ENTERPRISE_ADMIN', 'PLATFORM_ADMIN')
+            <if test="keyword != null and keyword != ''">
+                AND (e.emp_name LIKE CONCAT('%', #{keyword}, '%') OR e.phone LIKE CONCAT('%', #{keyword}, '%'))
+            </if>
+        </where>
+        ORDER BY e.create_time DESC
+    </select>
+
+    <!--
+        查询租户下全部在职员工 ID（含企业管理员自己），
+        用于企业管理员发布全员公告 / 财务通知 / 关账公告等。
+    -->
+    <select id="selectActiveEmpIdsByTenantId" resultType="java.lang.Long">
+        SELECT id
+        FROM sys_employee
+        WHERE tenant_id = #{tenantId}
+          AND status = 1
+          AND is_deleted = 0
+    </select>
+
+</mapper>

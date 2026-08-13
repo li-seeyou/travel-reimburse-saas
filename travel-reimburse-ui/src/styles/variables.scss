@@ -1,0 +1,299 @@
+// ─────────────────────────────────────────────────────────────
+//  企业差旅报销 SaaS · 设计系统 v2
+//  风格：紫蓝渐变 + 克制冷调（保留品牌一致性，提升企业感）
+// ─────────────────────────────────────────────────────────────
+
+// 布局尺寸
+$sidebar-width: 220px;
+$sidebar-collapsed-width: 64px;
+$header-height: 60px;
+$main-bg: #f5f7fb;
+
+// 圆角
+$radius-sm: 6px;
+$radius-md: 10px;
+$radius-lg: 14px;
+
+// 阴影
+$shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 2px 8px rgba(15, 23, 42, 0.04);
+$shadow-card-hover: 0 4px 16px rgba(91, 107, 245, 0.08), 0 1px 2px rgba(15, 23, 42, 0.04);
+$shadow-elevated: 0 8px 24px rgba(15, 23, 42, 0.08);
+
+// 品牌色（紫蓝渐变，保留原有调性，更克制）
+$brand-primary:   #5b6bf5;  // 主色
+$brand-primary-2: #7c3aed;  // 渐变终点（紫）
+$brand-accent:    #06b6d4;  // 点缀色（青）
+$brand-info:      #3b82f6;
+$brand-success:   #10b981;
+$brand-warning:   #f59e0b;
+$brand-danger:    #ef4444;
+
+// 中性色
+$gray-50:  #f8fafc;
+$gray-100: #f1f5f9;
+$gray-200: #e2e8f0;
+$gray-300: #cbd5e1;
+$gray-400: #94a3b8;
+$gray-500: #64748b;
+$gray-600: #475569;
+$gray-700: #334155;
+$gray-800: #1e293b;
+$gray-900: #0f172a;
+
+:root {
+  --sidebar-width: #{$sidebar-width};
+  --sidebar-collapsed-width: #{$sidebar-collapsed-width};
+  --header-height: #{$header-height};
+  --main-bg: #{$main-bg};
+
+  // 品牌主色
+  --brand-primary: #{$brand-primary};
+  --brand-primary-2: #{$brand-primary-2};
+  --brand-accent: #{$brand-accent};
+
+  // 兼容旧变量（沿用 Element Plus 命名）
+  --primary-color: #{$brand-primary};
+  --success-color: #{$brand-success};
+  --warning-color: #{$brand-warning};
+  --danger-color: #{$brand-danger};
+  --info-color: #{$brand-info};
+
+  // 文字层级
+  --text-primary: #{$gray-900};
+  --text-regular: #{$gray-700};
+  --text-secondary: #{$gray-500};
+  --text-placeholder: #{$gray-400};
+
+  // 边框
+  --border-light: #{$gray-100};
+  --border-base: #{$gray-200};
+  --border-dark: #{$gray-300};
+
+  // 阴影
+  --shadow-card: #{$shadow-card};
+  --shadow-card-hover: #{$shadow-card-hover};
+  --shadow-elevated: #{$shadow-elevated};
+
+  // 圆角
+  --radius-sm: #{$radius-sm};
+  --radius-md: #{$radius-md};
+  --radius-lg: #{$radius-lg};
+
+  // 覆盖 Element Plus 主色（让按钮、tag、progress 等全局走品牌色）
+  --el-color-primary: #{$brand-primary};
+  --el-color-primary-light-3: #{$brand-primary};
+  --el-color-primary-light-5: #{$brand-primary};
+  --el-color-primary-light-7: rgba(91, 107, 245, 0.15);
+  --el-color-primary-light-8: rgba(91, 107, 245, 0.25);
+  --el-color-primary-light-9: rgba(91, 107, 245, 0.08);
+  --el-color-primary-dark-2: #{$brand-primary-2};
+  --el-border-radius-base: 8px;
+  --el-border-radius-small: 6px;
+}
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html, body, #app {
+  height: 100%;
+  width: 100%;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
+    'Hiragino Sans GB', 'Microsoft YaHei', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.app-container {
+  width: 100%;
+  height: 100%;
+}
+
+// 页面容器
+.page-container {
+  padding: 20px 24px;
+  background: $main-bg;
+  min-height: calc(100vh - #{$header-height});
+}
+
+// ── 页面头部（企业级标题区） ──
+.page-header {
+  background: #fff;
+  border-radius: $radius-md;
+  padding: 22px 28px;            // 加大内边距
+  margin-bottom: 18px;
+  box-shadow: $shadow-card;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+
+  &__left {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    min-width: 0;
+  }
+  &__icon {
+    width: 44px;
+    height: 44px;
+    border-radius: 10px;
+    background: linear-gradient(135deg, $brand-primary 0%, $brand-primary-2 100%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    box-shadow: 0 4px 12px rgba(91, 107, 245, 0.25);
+    .el-icon {
+      font-size: 22px;
+      color: #fff;
+    }
+  }
+  &__title {
+    font-size: 19px;              // 加大标题字号
+    font-weight: 600;
+    color: $gray-900;
+    line-height: 1.5;
+    letter-spacing: 0.2px;
+  }
+  &__desc {
+    font-size: 13px;              // 加大描述字号
+    color: $gray-500;
+    margin-top: 4px;
+    line-height: 1.5;
+  }
+  &__actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;                    // 按钮间距加大
+    flex-shrink: 0;
+    .el-button {
+      padding: 9px 18px;          // 加大按钮内边距
+      font-size: 13px;
+    }
+  }
+}
+
+// ── 搜索区卡片 ──
+.search-form {
+  background: #fff;
+  padding: 24px 24px 8px;         // 加大内边距
+  border-radius: $radius-md;
+  margin-bottom: 18px;
+  box-shadow: $shadow-card;
+
+  .el-form-item {
+    margin-bottom: 22px;          // 行间距加大
+    margin-right: 18px;           // 列间距加大
+  }
+  .el-form-item__label {
+    color: $gray-700;
+    font-weight: 500;
+    font-size: 13px;
+  }
+  .el-input,
+  .el-select,
+  .el-date-editor {
+    font-size: 13px;
+  }
+  .el-form-item:last-child {
+    margin-right: 0;
+  }
+  .el-form-item:last-child .el-button {
+    padding: 9px 18px;            // 搜索/重置按钮加大
+    font-size: 13px;
+  }
+}
+
+// ── 表格卡片 ──
+.table-container {
+  background: #fff;
+  border-radius: $radius-md;
+  box-shadow: $shadow-card;
+  overflow: hidden;
+}
+.table-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 18px 24px;             // 加大内边距
+  border-bottom: 1px solid $gray-100;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.table-toolbar__title {
+  font-size: 15.5px;
+  font-weight: 600;
+  color: $gray-900;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  &::before {
+    content: '';
+    display: inline-block;
+    width: 3px;
+    height: 16px;
+    background: linear-gradient(180deg, $brand-primary, $brand-primary-2);
+    border-radius: 2px;
+  }
+}
+.table-toolbar__actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.table-pagination {
+  display: flex;
+  justify-content: flex-end;
+  padding: 18px 24px;             // 加大内边距
+  border-top: 1px solid $gray-100;
+}
+
+// 状态标签（克制冷调）
+.status-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  font-size: 12px;
+  font-weight: 500;
+  border-radius: 4px;
+  line-height: 1.6;
+  &.status-pending { color: $gray-500; background: $gray-100; }
+  &.status-processing { color: $brand-primary; background: rgba(91, 107, 245, 0.1); }
+  &.status-approved { color: $brand-success; background: rgba(16, 185, 129, 0.1); }
+  &.status-rejected { color: $brand-danger; background: rgba(239, 68, 68, 0.1); }
+  &.status-cancelled { color: $gray-500; background: $gray-100; }
+  &.status-paid { color: $brand-success; background: rgba(16, 185, 129, 0.1); }
+}
+
+.money {
+  color: $brand-danger;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.text-primary { color: var(--brand-primary); }
+.text-success { color: var(--success-color); }
+.text-warning { color: var(--warning-color); }
+.text-danger { color: var(--danger-color); }
+.text-info { color: var(--info-color); }
+.text-secondary { color: $gray-500; }
+
+.flex { display: flex; }
+.flex-center { display: flex; align-items: center; justify-content: center; }
+.flex-between { display: flex; align-items: center; justify-content: space-between; }
+.flex-1 { flex: 1; }
+
+.mb-16 { margin-bottom: 16px; }
+.mt-16 { margin-top: 16px; }
+.ml-8 { margin-left: 8px; }
+.mr-8 { margin-right: 8px; }
+
+.dialog-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+}
