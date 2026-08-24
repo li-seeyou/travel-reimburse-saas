@@ -29,8 +29,7 @@
         </el-form-item>
         <el-form-item label="报销状态">
           <el-select v-model="searchForm.status" placeholder="请选择状态" clearable style="width: 160px">
-            <el-option label="待提交" :value="0" /><el-option label="审批中" :value="1" /><el-option label="已通过" :value="2" />
-            <el-option label="已驳回" :value="3" /><el-option label="已作废" :value="4" /><el-option label="已付款" :value="5" />
+            <el-option v-for="s in statusOptions" :key="s.value" :label="s.label" :value="s.value" />
           </el-select>
         </el-form-item>
         <el-form-item label="报销月份">
@@ -57,7 +56,8 @@
         </div>
       </div>
 
-      <el-table :data="tableData" v-loading="loading" @selection-change="handleSelectionChange" style="width: 100%">
+      <ResponsiveTable :data="tableData" :loading="loading" @selection-change="handleSelectionChange">
+        <template #columns>
         <el-table-column type="selection" width="50" />
         <el-table-column prop="billNo" label="单据编号" min-width="180">
           <template #default="{ row }">
@@ -67,7 +67,7 @@
         <el-table-column prop="totalAmount" label="报销金额" min-width="120" align="right">
           <template #default="{ row }"><span class="money">¥{{ row.totalAmount?.toLocaleString() }}</span></template>
         </el-table-column>
-        <el-table-column prop="status" label="状态" width="100" align="center">
+        <el-table-column prop="status" label="状态" width="120" align="center">
           <template #default="{ row }">
             <span class="status-tag" :class="billStatusClass(row.status)">
               <span class="status-dot" />
@@ -91,7 +91,7 @@
         <el-table-column label="操作" width="240" align="center" fixed="right">
           <template #default="{ row }">
             <el-button type="primary" link @click="handleView(row)">详情</el-button>
-            <el-button type="primary" link @click="handleEdit(row)" v-if="row.status === 0"
+            <el-button type="primary" link @click="handleEdit(row)" v-if="row.status === 0 || row.status === 4"
               :disabled="isMonthClosed(row.closeMonth)">编辑</el-button>
             <el-button type="success" link @click="handleSubmit(row)" v-if="row.status === 0"
               :disabled="isMonthClosed(row.closeMonth)">提交</el-button>
@@ -101,7 +101,43 @@
               :disabled="isMonthClosed(row.closeMonth)">作废</el-button>
           </template>
         </el-table-column>
-      </el-table>
+        </template>
+
+        <template #card-header="{ row }">
+          <span class="link-text">{{ row.billNo }}</span>
+          <span class="status-tag" :class="billStatusClass(row.status)">
+            <span class="status-dot" />
+            {{ getStatusLabel('bill', row.status) }}
+          </span>
+        </template>
+
+        <template #card-body="{ row }">
+          <div class="responsive-card__row">
+            <span class="responsive-card__label">报销金额</span>
+            <span class="responsive-card__value money">¥{{ row.totalAmount?.toLocaleString() }}</span>
+          </div>
+          <div class="responsive-card__row">
+            <span class="responsive-card__label">报销月份</span>
+            <span class="responsive-card__value">{{ row.closeMonth }}</span>
+          </div>
+          <div class="responsive-card__row responsive-card__full">
+            <span class="responsive-card__label">备注</span>
+            <span class="responsive-card__value">{{ row.remark || '—' }}</span>
+          </div>
+          <div class="responsive-card__row responsive-card__full">
+            <span class="responsive-card__label">创建时间</span>
+            <span class="responsive-card__value">{{ formatDateTime(row.createTime, 'YYYY-MM-DD HH:mm') }}</span>
+          </div>
+        </template>
+
+        <template #card-actions="{ row }">
+          <el-button type="primary" size="small" link @click="handleView(row)">详情</el-button>
+          <el-button v-if="(row.status === 0 || row.status === 4) && !isMonthClosed(row.closeMonth)" type="primary" size="small" link @click="handleEdit(row)">编辑</el-button>
+          <el-button v-if="row.status === 0 && !isMonthClosed(row.closeMonth)" type="success" size="small" link @click="handleSubmit(row)">提交</el-button>
+          <el-button v-if="[1,3].includes(row.status) && !isMonthClosed(row.closeMonth)" type="warning" size="small" link @click="handleWithdraw(row)">撤回</el-button>
+          <el-button v-if="row.status === 0 && !isMonthClosed(row.closeMonth)" type="danger" size="small" link @click="handleCancel(row)">作废</el-button>
+        </template>
+      </ResponsiveTable>
 
       <div class="table-pagination">
         <el-pagination v-model:current-page="pagination.page" v-model:page-size="pagination.size"
@@ -110,68 +146,97 @@
       </div>
     </div>
 
-    <el-dialog v-model="dialogVisible" :title="dialogTitle" width="900px">
-      <el-form ref="formRef" :model="form" :rules="rules" label-width="100px">
-        <el-row :gutter="20">
-          <el-col :span="12">
-            <el-form-item label="关联出差单" prop="travelId">
-              <el-select v-model="form.travelId" placeholder="请选择出差单">
-                <el-option v-for="travel in travelList" :key="travel.id" :label="travel.travelAddr" :value="travel.id" />
-              </el-select>
-            </el-form-item>
-          </el-col>
-          <el-col :span="12">
-            <el-form-item label="报销月份" prop="closeMonth">
-              <el-date-picker v-model="form.closeMonth" type="month" placeholder="选择月份" value-format="YYYY-MM" style="width: 100%" />
-              <div v-if="closingKeyForForm" class="closing-warning">
-                该月份已关账，提交、修改、撤回都将被后端拒绝
-              </div>
-            </el-form-item>
-          </el-col>
-        </el-row>
-        <el-form-item label="费用明细">
-          <el-table :data="form.items" border size="small">
-            <el-table-column label="费用类型" width="150">
-              <template #default="{ $index }">
-                <el-form-item :prop="`items.${$index}.costType`" :rules="{ required: true, message: '请选择', trigger: 'change' }">
-                  <el-select v-model="form.items[$index].costType" placeholder="请选择">
-                    <el-option label="交通费" :value="1" /><el-option label="住宿费" :value="2" /><el-option label="餐饮费" :value="3" />
-                    <el-option label="出差补贴" :value="4" /><el-option label="业务招待费" :value="5" />
+    <el-dialog v-model="dialogVisible" :title="dialogTitle" width="880px" class="form-dialog">
+      <div class="dialog-form-wrapper">
+        <el-form ref="formRef" :model="form" :rules="rules" label-width="100px" label-position="right">
+          <div class="form-section">
+            <div class="form-section__label">单据信息</div>
+            <el-row :gutter="16">
+              <el-col :span="12">
+                <el-form-item label="关联出差单" prop="travelId">
+                  <el-select v-model="form.travelId" placeholder="请选择出差单" clearable style="width: 100%">
+                    <el-option v-for="travel in travelList" :key="travel.id" :label="`${travel.travelAddr || ''}（${travel.travelStart || ''} ~ ${travel.travelEnd || ''}）`" :value="travel.id" />
                   </el-select>
                 </el-form-item>
-              </template>
-            </el-table-column>
-            <el-table-column label="金额" width="150">
-              <template #default="{ $index }">
-                <el-form-item :prop="`items.${$index}.amount`" :rules="{ required: true, message: '请输入', trigger: 'blur' }">
-                  <el-input-number v-model="form.items[$index].amount" :min="0" :precision="2" size="small" />
+              </el-col>
+              <el-col :span="12">
+                <el-form-item label="报销月份" prop="closeMonth">
+                  <el-date-picker
+                    v-model="form.closeMonth"
+                    type="month"
+                    placeholder="选择月份（当月或前6个月内）"
+                    value-format="YYYY-MM"
+                    style="width: 100%"
+                    :disabled-date="disabledCloseMonth" />
                 </el-form-item>
-              </template>
-            </el-table-column>
-            <el-table-column label="发票" width="200" align="center">
-              <template #default="{ $index }">
-                <template v-if="form.items[$index].invoiceId">
-                  <el-button type="primary" link size="small" @click="handlePreviewInvoice($index)">查看</el-button>
-                </template>
-                <el-upload
-                  v-else
-                  :show-file-list="false"
-                  :before-upload="(file) => handleInvoiceUpload(file, $index)"
-                  accept=".jpg,.jpeg,.png,.pdf"
-                >
-                  <el-button type="primary" link size="small">上传发票</el-button>
-                </el-upload>
-              </template>
-            </el-table-column>
-            <el-table-column label="操作" width="80" align="center">
-              <template #default="{ $index }"><el-button type="danger" link @click="handleRemoveItem($index)">删除</el-button></template>
-            </el-table-column>
-          </el-table>
-          <el-button type="primary" link @click="handleAddItem" style="margin-top: 10px;"><el-icon><Plus /></el-icon> 添加费用</el-button>
-        </el-form-item>
-        <el-form-item label="总金额"><span class="money" style="font-size: 24px;">¥{{ totalAmount }}</span></el-form-item>
-        <el-form-item label="备注"><el-input v-model="form.remark" type="textarea" :rows="2" placeholder="报销备注说明" /></el-form-item>
-      </el-form>
+                <div v-if="closingKeyForForm" class="closing-warning">
+                  <el-icon><Warning /></el-icon>该月份已关账，提交、修改、撤回都将被后端拒绝
+                </div>
+              </el-col>
+            </el-row>
+          </div>
+
+          <!-- 费用明细：作为独立区块，标签在上、表格在下 -->
+          <div class="form-section">
+            <div class="form-section__label form-section__label--with-action">
+              <span>费用明细</span>
+              <span class="form-section__meta">共 {{ form.items.length }} 笔</span>
+            </div>
+            <template v-if="form.items.length">
+              <el-table :data="form.items" border size="default">
+                <el-table-column label="费用类型" width="200">
+                  <template #default="{ $index }">
+                    <el-select v-model="form.items[$index].costType" placeholder="请选择" style="width: 100%">
+                      <el-option label="交通费" :value="1" /><el-option label="住宿费" :value="2" /><el-option label="餐饮费" :value="3" />
+                      <el-option label="出差补贴" :value="4" /><el-option label="业务招待费" :value="5" />
+                    </el-select>
+                  </template>
+                </el-table-column>
+                <el-table-column label="金额" width="180">
+                  <template #default="{ $index }">
+                    <el-input-number v-model="form.items[$index].amount" :min="0" :precision="2" size="default" style="width: 100%" />
+                  </template>
+                </el-table-column>
+                <el-table-column label="发票" min-width="240" align="center">
+                  <template #default="{ $index }">
+                    <template v-if="form.items[$index].invoiceId">
+                      <el-button type="primary" link size="small" @click="handlePreviewInvoice($index)">查看</el-button>
+                    </template>
+                    <el-upload
+                      v-else
+                      :show-file-list="false"
+                      :before-upload="(file) => handleInvoiceUpload(file, $index)"
+                      accept=".jpg,.jpeg,.png,.pdf"
+                    >
+                      <el-button type="primary" link size="small">上传发票</el-button>
+                    </el-upload>
+                  </template>
+                </el-table-column>
+                <el-table-column label="操作" width="100" align="center">
+                  <template #default="{ $index }"><el-button type="danger" link size="small" @click="handleRemoveItem($index)">删除</el-button></template>
+                </el-table-column>
+              </el-table>
+            </template>
+            <div v-else class="empty-items">
+              <el-icon><DocumentAdd /></el-icon>
+              <p>暂无费用明细，请点击下方添加</p>
+            </div>
+            <el-button type="primary" link @click="handleAddItem" class="add-item-btn">
+              <el-icon><Plus /></el-icon> 添加费用
+            </el-button>
+          </div>
+
+          <div class="form-section">
+            <div class="form-section__label">汇总</div>
+            <el-form-item label="总金额" class="form-item-compact">
+              <span class="money" style="font-size: 24px;">¥{{ totalAmount }}</span>
+            </el-form-item>
+            <el-form-item label="备注">
+              <el-input v-model="form.remark" type="textarea" :rows="2" placeholder="报销备注说明（可选）" maxlength="200" show-word-limit />
+            </el-form-item>
+          </div>
+        </el-form>
+      </div>
       <template #footer>
         <div class="dialog-footer">
           <el-button @click="dialogVisible = false">取消</el-button>
@@ -220,9 +285,10 @@
 <script setup>
 import { ref, reactive, computed, onMounted, onBeforeUnmount, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Document, Calendar, Search, Refresh, RefreshLeft, Delete } from '@element-plus/icons-vue'
+import { Document, Calendar, Search, Refresh, RefreshLeft, Delete, Plus, Warning, DocumentAdd } from '@element-plus/icons-vue'
 import { getExpenseBillList, getExpenseBillById, addExpenseBill, updateExpenseBill, submitExpenseBill, addAndSubmitExpenseBill, withdrawExpenseBill, cancelExpenseBill, getTravelList, uploadInvoice } from '@/api/expense'
-import { getStatusLabel, formatDateTime } from '@/utils'
+import { getStatusLabel, getStatusColor, formatDateTime } from '@/utils'
+import ResponsiveTable from '@/components/ResponsiveTable.vue'
 import { useMonthClosingStore } from '@/store/monthClosing'
 import { useUserStore } from '@/store/user'
 
@@ -258,6 +324,13 @@ watch(() => form.closeMonth, (m) => { if (m) closingStore.check(m, userStore.ten
 
 const searchForm = reactive({ billNo: '', status: null, closeMonth: '' })
 const pagination = reactive({ page: 1, size: 10, total: 0 })
+// 报销月份限制：当月 + 前 6 个月（不允许选未来月，也不允许选超过 6 个月的历史月份）
+const disabledCloseMonth = (time) => {
+  const now = new Date()
+  const minMonth = new Date(now.getFullYear(), now.getMonth() - 5, 1)
+  const maxMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0) // 当月最后一天
+  return time.getTime() < minMonth.getTime() || time.getTime() > maxMonth.getTime()
+}
 // ⚠️ form 已在上面声明（避开 closingKeyForForm/watch 的 TDZ）
 const rules = { travelId: [{ required: true, message: '请选择出差单', trigger: 'change' }], closeMonth: [{ required: true, message: '请选择报销月份', trigger: 'change' }] }
 const totalAmount = computed(() => form.items.reduce((sum, item) => sum + (item.amount || 0), 0).toFixed(2))
@@ -299,27 +372,52 @@ const handleBatchDelete = async () => {
     ElMessage.success('已提交删除请求（接口未实现）')
   } catch {}
 }
+// 报销单状态枚举（与后端 BillStatusEnum 保持一致）
+// 0=待提交  1=一级审批中  2=二级审批中  3=待付款  4=已驳回  5=已作废  6=已付款
+// 筛选时一级/二级审批合并为"审批中"：传 status=1，后端查询 status IN (1,2)
+const statusOptions = [
+  { value: 0, label: '待提交' },
+  { value: 1, label: '审批中' },
+  { value: 3, label: '待付款' },
+  { value: 4, label: '已驳回' },
+  { value: 5, label: '已作废' },
+  { value: 6, label: '已付款' }
+]
 // 报销单状态 → 新的克制冷调 tag 配色
 const billStatusClass = (status) => {
   const s = Number(status)
   if (s === 0) return 'status-pending'         // 待提交
-  if (s === 1 || s === 2) return 'status-processing' // 一级/二级审批中
-  if (s === 3) return 'status-rejected'        // 已驳回
-  if (s === 4) return 'status-cancelled'       // 已作废
-  if (s === 5) return 'status-paid'            // 已付款
+  if (s === 1 || s === 2) return 'status-processing' // 审批中
+  if (s === 3) return 'status-pending-paid'   // 待付款
+  if (s === 4) return 'status-rejected'       // 已驳回
+  if (s === 5) return 'status-cancelled'      // 已作废
+  if (s === 6) return 'status-paid'           // 已付款
   return 'status-pending'
 }
-const handleAdd = () => { dialogTitle.value = '新建报销单'; Object.assign(form, { id: null, travelId: null, closeMonth: '', remark: '', items: [{ costType: null, amount: 0 }] }); loadTravels(); dialogVisible.value = true }
+const handleAdd = () => {
+  dialogTitle.value = '新建报销单'
+  // 报销月份默认取当月（YYYY-MM）
+  const now = new Date()
+  const defaultMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+  Object.assign(form, { id: null, travelId: null, closeMonth: defaultMonth, remark: '', items: [{ costType: null, amount: 0 }] })
+  loadTravels(); dialogVisible.value = true
+}
 const handleEdit = (row) => { dialogTitle.value = '编辑报销单'; Object.assign(form, row); loadTravels(); dialogVisible.value = true }
 const viewItems = ref([])
 const handleView = async (row) => {
-  viewData.value = row
-  viewItems.value = []
-  viewDialogVisible.value = true
+  if (!row || !row.id) {
+    ElMessage.warning('单据信息不完整，无法查看详情')
+    return
+  }
   try {
     const res = await getExpenseBillById(row.id)
-    if (res.data?.items) viewItems.value = res.data.items
-  } catch {}
+    const detail = res?.data || {}
+    viewData.value = { ...row, ...detail }
+    viewItems.value = detail.items || []
+    viewDialogVisible.value = true
+  } catch (e) {
+    ElMessage.error('加载报销单详情失败：' + (e?.message || '请稍后重试'))
+  }
 }
 const invoicePreviewUrl = ref('')
 const invoicePreviewVisible = ref(false)
@@ -364,7 +462,7 @@ onBeforeUnmount(() => { isMounted = false })
 
 .page-container { padding: 0; }
 
-.search-form { background: #fff; padding: 18px 20px 4px; border-radius: 10px; margin-bottom: 16px; box-shadow: $shadow-card; }
+.search-form { background: #fff; padding: 18px 20px 8px; border-radius: 10px; margin-bottom: 16px; box-shadow: $shadow-card; }
 .table-container { background: #fff; border-radius: 10px; box-shadow: $shadow-card; overflow: hidden; }
 
 // 列表 meta（共 N 条）
@@ -414,16 +512,174 @@ onBeforeUnmount(() => { isMounted = false })
 .closing-warning {
   color: $brand-danger;
   font-size: 12px;
-  margin-top: 6px;
+  margin-top: 8px;
   background: rgba(239, 68, 68, 0.08);
   border: 1px solid rgba(239, 68, 68, 0.2);
   border-radius: 6px;
   padding: 6px 10px;
 }
 
+// 费用明细：独立区块布局（标签在上，表格在下，间距清晰）
+.form-section {
+  margin-bottom: 22px;
+
+  &__label {
+    font-size: 14px;
+    font-weight: 500;
+    color: $gray-700;
+    padding-bottom: 10px;
+    border-bottom: 1px solid $gray-100;
+    margin-bottom: 12px;
+    display: flex;
+    align-items: center;
+    &::before {
+      content: '';
+      display: inline-block;
+      width: 3px;
+      height: 14px;
+      border-radius: 2px;
+      background: linear-gradient(180deg, $brand-primary, $brand-primary-2);
+      margin-right: 8px;
+    }
+  }
+  // 带右侧动作的 label（标题 + meta 计数）
+  &__label--with-action {
+    justify-content: space-between;
+    &::before { display: none; }   // 自身已渐变条；用单独的 span 装饰
+    &::after {
+      content: '';
+      display: inline-block;
+      width: 3px;
+      height: 14px;
+      border-radius: 2px;
+      background: linear-gradient(180deg, $brand-primary, $brand-primary-2);
+      margin-right: 8px;
+      order: -1;
+    }
+  }
+  &__meta {
+    font-size: 12px;
+    font-weight: 400;
+    color: $gray-500;
+    border-bottom: none;
+    padding-bottom: 0;
+  }
+
+  .el-table {
+    border-radius: 8px;
+    overflow: hidden;
+    border: 1px solid $gray-200;
+    th.el-table__cell {
+      background: $gray-50 !important;
+      font-weight: 500;
+      font-size: 13px;
+    }
+    .el-input-number {
+      width: 100%;
+    }
+    .el-input-number .el-input__wrapper {
+      padding-left: 8px !important;
+      padding-right: 8px !important;
+    }
+  }
+
+  .add-item-btn {
+    margin-top: 10px;
+    color: $brand-primary;
+    font-weight: 500;
+    &:hover { color: $brand-primary-2; }
+    .el-icon { font-size: 14px; }
+  }
+}
+
+// 费用明细空状态：未添加任何条目时的友好提示
+.empty-items {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 32px 24px;
+  background: $gray-50;
+  border: 1px dashed $gray-200;
+  border-radius: 8px;
+  color: $gray-500;
+  font-size: 13px;
+  .el-icon {
+    font-size: 32px;
+    color: $gray-300;
+    margin-bottom: 8px;
+  }
+  p { margin: 0; }
+}
+
+// 弹窗内表单样式
+.dialog-form-wrapper {
+  padding: 4px 0;
+
+  :deep(.el-form-item) {
+    margin-bottom: 20px;
+  }
+
+  :deep(.el-form-item__label) {
+    color: $gray-700;
+    font-weight: 500;
+    padding-bottom: 8px !important;
+    line-height: 1.4;
+  }
+
+  :deep(.el-form-item__content) {
+    line-height: 36px;
+    font-size: 14px;
+  }
+
+  // 总金额紧凑样式
+  .form-item-compact {
+    margin-bottom: 16px;
+  }
+
+  // el-row gutter 优化
+  :deep(.el-row) {
+    margin-left: -8px !important;
+    margin-right: -8px !important;
+    .el-col {
+      padding-left: 8px !important;
+      padding-right: 8px !important;
+    }
+  }
+}
+
+// 弹窗本体美化（统一 header / body / footer 边距）
+:deep(.form-dialog) {
+  .el-dialog__header {
+    padding: 18px 24px;
+    margin: 0;
+    border-bottom: 1px solid $gray-100;
+  }
+  .el-dialog__title {
+    font-size: 16px;
+    font-weight: 600;
+    color: $gray-900;
+  }
+  .el-dialog__body {
+    padding: 24px 24px 8px;
+  }
+  .el-dialog__footer {
+    padding: 12px 24px 18px;
+    border-top: 1px solid $gray-100;
+  }
+}
+
 // 弹窗内部行高微调
 :deep(.el-dialog .el-form-item__label) {
   color: $gray-700;
   font-weight: 500;
+  white-space: nowrap;  // 防止"关联出差单"等长 label 被强制换行
+}
+
+.page-header {
+  @media (max-width: 767px) {
+    flex-direction: column; align-items: stretch; gap: 12px; padding: 16px 16px;
+    .page-header__actions { justify-content: flex-end; flex-wrap: wrap; }
+  }
 }
 </style>

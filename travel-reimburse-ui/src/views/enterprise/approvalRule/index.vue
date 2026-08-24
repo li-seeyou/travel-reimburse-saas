@@ -21,11 +21,6 @@
       </div>
     </div>
 
-    <div class="bank-tip">
-      <el-icon><InfoFilled /></el-icon>
-      <span>规则按金额匹配，<strong>优先匹配金额区间</strong>；勾选「小额免审」后低于阈值的报销单将跳过审批</span>
-    </div>
-
     <div class="table-container">
       <div class="table-toolbar">
         <div class="table-toolbar__title">
@@ -34,7 +29,8 @@
         </div>
       </div>
 
-      <el-table :data="tableData" v-loading="loading" style="width: 100%">
+      <ResponsiveTable :data="tableData" :loading="loading" style="width: 100%">
+        <template #columns>
         <el-table-column prop="ruleName" label="规则名称" min-width="180">
           <template #default="{ row }">
             <div class="rule-cell">
@@ -96,44 +92,91 @@
             <el-button type="danger" link @click="handleDelete(row)">删除</el-button>
           </template>
         </el-table-column>
-      </el-table>
+        </template>
+
+        <template #card-header="{ row }">
+          <span class="link-text">{{ row.ruleName }}</span>
+          <span v-if="row.freeAuditThreshold > 0" class="status-tag status-approved">
+            <span class="status-dot" />
+            ≤ ¥{{ row.freeAuditThreshold }}
+          </span>
+          <span v-else class="status-tag status-cancelled">
+            <span class="status-dot" />
+            关闭
+          </span>
+        </template>
+
+        <template #card-body="{ row }">
+          <div class="responsive-card__row responsive-card__full">
+            <span class="responsive-card__label">金额范围</span>
+            <span class="responsive-card__value">
+              <span class="money">¥{{ row.minAmount?.toLocaleString() || 0 }}</span>
+              <span class="text-muted"> ~ </span>
+              <span v-if="!row.maxAmount || row.maxAmount === 0" class="text-muted">不限</span>
+              <span v-else class="money">¥{{ row.maxAmount?.toLocaleString() }}</span>
+            </span>
+          </div>
+          <div class="responsive-card__row responsive-card__full">
+            <span class="responsive-card__label">审批流程</span>
+            <span class="responsive-card__value">
+              <span v-if="!row.needDeptAudit && !row.needFinanceAudit" class="text-muted">无需审批</span>
+              <template v-else>
+                <span v-if="row.needDeptAudit" class="flow-step-inline">部门主管</span>
+                <el-icon v-if="row.needDeptAudit && row.needFinanceAudit" class="flow-arrow"><Right /></el-icon>
+                <span v-if="row.needFinanceAudit" class="flow-step-inline">财务</span>
+              </template>
+            </span>
+          </div>
+          <div class="responsive-card__row">
+            <span class="responsive-card__label">创建时间</span>
+            <span class="responsive-card__value">{{ formatDateTime(row.createTime, 'YYYY-MM-DD HH:mm') }}</span>
+          </div>
+        </template>
+
+        <template #card-actions="{ row }">
+          <el-button type="primary" size="small" link @click="handleEdit(row)">编辑</el-button>
+          <el-button type="danger" size="small" link @click="handleDelete(row)">删除</el-button>
+        </template>
+      </ResponsiveTable>
     </div>
 
-    <el-dialog v-model="dialogVisible" :title="dialogTitle" width="600px">
-      <el-form ref="formRef" :model="form" :rules="rules" label-width="120px">
-        <el-form-item label="规则名称" prop="ruleName">
-          <el-input v-model="form.ruleName" placeholder="如：普通报销规则" />
-        </el-form-item>
-        <el-row :gutter="20">
-          <el-col :span="12">
-            <el-form-item label="最小金额" prop="minAmount">
-              <el-input-number v-model="form.minAmount" :min="0" :precision="2" style="width: 100%" />
-            </el-form-item>
-          </el-col>
-          <el-col :span="12">
-            <el-form-item label="最大金额" prop="maxAmount">
-              <el-input-number v-model="form.maxAmount" :min="0" :precision="2" placeholder="0 表示不限" style="width: 100%" />
-            </el-form-item>
-          </el-col>
-        </el-row>
-        <el-form-item label="审批流程">
-          <div class="flow-picker">
-            <el-checkbox v-model="form.needDeptAudit">
-              <span class="flow-pick-item"><el-icon><User /></el-icon> 部门主管审批</span>
-            </el-checkbox>
-            <el-checkbox v-model="form.needFinanceAudit">
-              <span class="flow-pick-item"><el-icon><Money /></el-icon> 财务审批</span>
-            </el-checkbox>
+    <el-dialog v-model="dialogVisible" :title="dialogTitle" width="640px">
+      <div class="dialog-form-wrapper">
+        <el-form ref="formRef" :model="form" :rules="rules" label-width="120px">
+          <el-form-item label="规则名称" prop="ruleName">
+            <el-input v-model="form.ruleName" placeholder="如：普通报销规则" />
+          </el-form-item>
+          <el-row :gutter="20">
+            <el-col :span="12">
+              <el-form-item label="最小金额" prop="minAmount">
+                <el-input-number v-model="form.minAmount" :min="0" :precision="2" style="width: 100%" />
+              </el-form-item>
+            </el-col>
+            <el-col :span="12">
+              <el-form-item label="最大金额" prop="maxAmount">
+                <el-input-number v-model="form.maxAmount" :min="0" :precision="2" placeholder="0 表示不限" style="width: 100%" />
+              </el-form-item>
+            </el-col>
+          </el-row>
+          <el-form-item label="审批流程">
+            <div class="flow-picker">
+              <el-checkbox v-model="form.needDeptAudit">
+                <span class="flow-pick-item"><el-icon><User /></el-icon> 部门主管审批</span>
+              </el-checkbox>
+              <el-checkbox v-model="form.needFinanceAudit">
+                <span class="flow-pick-item"><el-icon><Money /></el-icon> 财务审批</span>
+              </el-checkbox>
+            </div>
+          </el-form-item>
+          <el-form-item label="小额免审金额">
+            <el-input-number v-model="form.freeAuditThreshold" :min="0" :precision="2" placeholder="超过此金额才需审批" style="width: 100%" />
+          </el-form-item>
+          <div class="warning-note">
+            <el-icon><InfoFilled /></el-icon>
+            填 0 表示不启用免审；小额免审仅对报销单生效
           </div>
-        </el-form-item>
-        <el-form-item label="小额免审金额">
-          <el-input-number v-model="form.freeAuditThreshold" :min="0" :precision="2" placeholder="超过此金额才需审批" style="width: 100%" />
-        </el-form-item>
-        <div class="warning-note">
-          <el-icon><InfoFilled /></el-icon>
-          填 0 表示不启用免审；小额免审仅对报销单生效
-        </div>
-      </el-form>
+        </el-form>
+      </div>
       <template #footer>
         <div class="dialog-footer">
           <el-button @click="dialogVisible = false">取消</el-button>
@@ -152,6 +195,7 @@ import {
 } from '@element-plus/icons-vue'
 import { getApprovalRuleList, saveApprovalRule, deleteApprovalRule } from '@/api/enterprise'
 import { formatDateTime } from '@/utils'
+import ResponsiveTable from '@/components/ResponsiveTable.vue'
 
 const loading = ref(false)
 const submitLoading = ref(false)
@@ -225,18 +269,6 @@ onBeforeUnmount(() => { isMounted = false })
 
 .page-container { padding: 0; }
 
-.bank-tip {
-  background: linear-gradient(135deg, rgba(91, 107, 245, 0.06) 0%, rgba(124, 58, 237, 0.06) 100%);
-  border: 1px solid rgba(91, 107, 245, 0.2);
-  border-radius: $radius-md;
-  padding: 12px 18px;
-  margin-bottom: 18px;
-  display: flex; align-items: center; gap: 8px;
-  font-size: 13px; color: $gray-700;
-  .el-icon { color: $brand-primary; }
-  strong { font-weight: 600; color: $brand-primary-2; }
-}
-
 .rule-cell { display: flex; align-items: center; gap: 8px; }
 .rule-icon {
   width: 28px; height: 28px; border-radius: 7px;
@@ -265,19 +297,64 @@ onBeforeUnmount(() => { isMounted = false })
 }
 .flow-arrow { color: $gray-400; font-size: 12px; }
 
-.flow-picker { display: flex; flex-direction: column; gap: 8px; }
+.flow-step-inline {
+  display: inline-block; padding: 2px 8px; border-radius: 4px;
+  background: rgba(91, 107, 245, 0.08); color: $brand-primary;
+  font-size: 12px; margin-right: 4px;
+}
+
+.flow-picker { display: flex; flex-direction: column; gap: 10px; }
 .flow-pick-item { display: inline-flex; align-items: center; gap: 4px; }
 
 .warning-note {
   background: rgba(91, 107, 245, 0.06);
   border: 1px solid rgba(91, 107, 245, 0.2);
   border-radius: 6px;
-  padding: 8px 12px;
-  display: flex; align-items: center; gap: 6px;
+  padding: 10px 14px;
+  display: flex; align-items: center; gap: 8px;
   font-size: 12px; color: $gray-600;
+  margin-top: 4px;
   .el-icon { color: $brand-primary; font-size: 14px; }
 }
 
 .list-meta { font-size: 12px; color: $gray-500; margin-left: 4px; }
 .dialog-footer { display: flex; justify-content: flex-end; gap: 12px; }
+
+// 弹窗内表单样式
+.dialog-form-wrapper {
+  :deep(.el-form-item) {
+    margin-bottom: 20px;
+  }
+  :deep(.el-form-item:last-child) {
+    margin-bottom: 0;
+  }
+  :deep(.el-form-item__label) {
+    color: $gray-700;
+    font-weight: 500;
+    padding-bottom: 8px !important;
+    line-height: 1.4;
+  }
+  :deep(.el-form-item__content) {
+    line-height: 36px;
+    font-size: 14px;
+  }
+  :deep(.el-row) {
+    margin-left: -10px !important;
+    margin-right: -10px !important;
+    .el-col {
+      padding-left: 10px !important;
+      padding-right: 10px !important;
+    }
+  }
+}
+
+.page-header {
+  @media (max-width: 767px) {
+    flex-direction: column; align-items: stretch; gap: 12px; padding: 16px 16px;
+    .page-header__actions { justify-content: flex-end; flex-wrap: wrap; }
+  }
+}
+
+.link-text { color: $gray-900; font-weight: 600; font-size: 14px; }
+.money { color: $brand-primary; font-weight: 600; }
 </style>

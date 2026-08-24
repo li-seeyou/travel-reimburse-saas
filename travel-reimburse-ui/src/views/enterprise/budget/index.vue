@@ -88,7 +88,8 @@
         <BaseChart :option="budgetChartOption" height="320px" />
       </div>
 
-      <el-table :data="tableData" v-loading="loading" style="width: 100%">
+      <ResponsiveTable :data="tableData" :loading="loading" style="width: 100%">
+        <template #columns>
         <el-table-column prop="deptName" label="部门名称" min-width="180">
           <template #default="{ row }">
             <div class="dept-cell">
@@ -136,7 +137,42 @@
             <el-button type="primary" link @click="handleEdit(row)">调整</el-button>
           </template>
         </el-table-column>
-      </el-table>
+        </template>
+
+        <template #card-header="{ row }">
+          <span class="link-text">{{ row.deptName }}</span>
+          <span class="status-tag" :class="row.surplusAmount < 0 ? 'status-rejected' : (row.totalAmount > 0 && (row.usedAmount / row.totalAmount) >= 0.8 ? 'status-pending' : 'status-approved')">
+            {{ row.totalAmount > 0 ? Math.round((row.usedAmount / row.totalAmount) * 100) : 0 }}%
+          </span>
+        </template>
+
+        <template #card-body="{ row }">
+          <div class="responsive-card__row responsive-card__full">
+            <span class="responsive-card__label">预算月份</span>
+            <span class="responsive-card__value">{{ row.budgetMonth?.replace('-', '年') + '月' }}</span>
+          </div>
+          <div class="responsive-card__row">
+            <span class="responsive-card__label">总预算</span>
+            <span class="responsive-card__value money">¥{{ row.totalAmount?.toLocaleString() }}</span>
+          </div>
+          <div class="responsive-card__row">
+            <span class="responsive-card__label">已占用</span>
+            <span class="responsive-card__value text-warning">¥{{ row.usedAmount?.toLocaleString() }}</span>
+          </div>
+          <div class="responsive-card__row responsive-card__full">
+            <span class="responsive-card__label">剩余预算</span>
+            <span class="responsive-card__value" :class="row.surplusAmount < 0 ? 'text-danger' : 'text-success'">¥{{ row.surplusAmount?.toLocaleString() }}</span>
+          </div>
+          <div class="responsive-card__row">
+            <span class="responsive-card__label">更新时间</span>
+            <span class="responsive-card__value">{{ formatDateTime(row.updateTime, 'YYYY-MM-DD HH:mm') }}</span>
+          </div>
+        </template>
+
+        <template #card-actions="{ row }">
+          <el-button type="primary" size="small" link @click="handleEdit(row)">调整</el-button>
+        </template>
+      </ResponsiveTable>
 
       <div class="table-pagination">
         <el-pagination v-model:current-page="pagination.page" v-model:page-size="pagination.size"
@@ -145,24 +181,26 @@
       </div>
     </div>
 
-    <el-dialog v-model="dialogVisible" :title="dialogTitle" width="500px">
-      <el-form ref="formRef" :model="form" :rules="rules" label-width="100px">
-        <el-form-item label="部门" prop="deptId">
-          <el-select v-model="form.deptId" placeholder="请选择部门" style="width: 100%">
-            <el-option v-for="dept in deptList" :key="dept.id" :label="dept.deptName" :value="dept.id" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="预算月份" prop="budgetMonth">
-          <el-date-picker v-model="form.budgetMonth" type="month" placeholder="请选择月份"
-            value-format="YYYY-MM" format="YYYY-MM" style="width: 100%" />
-        </el-form-item>
-        <el-form-item label="月度总预算" prop="totalAmount">
-          <el-input-number v-model="form.totalAmount" :min="0" :precision="2" :step="10000" style="width: 100%" />
-        </el-form-item>
-        <el-form-item label="说明">
-          <el-input v-model="form.remark" type="textarea" :rows="2" placeholder="预算调整说明" />
-        </el-form-item>
-      </el-form>
+    <el-dialog v-model="dialogVisible" :title="dialogTitle" width="540px">
+      <div class="dialog-form-wrapper">
+        <el-form ref="formRef" :model="form" :rules="rules" label-width="100px">
+          <el-form-item label="部门" prop="deptId">
+            <el-select v-model="form.deptId" placeholder="请选择部门" style="width: 100%">
+              <el-option v-for="dept in deptList" :key="dept.id" :label="dept.deptName" :value="dept.id" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="预算月份" prop="budgetMonth">
+            <el-date-picker v-model="form.budgetMonth" type="month" placeholder="请选择月份"
+              value-format="YYYY-MM" format="YYYY-MM" style="width: 100%" />
+          </el-form-item>
+          <el-form-item label="月度总预算" prop="totalAmount">
+            <el-input-number v-model="form.totalAmount" :min="0" :precision="2" :step="10000" style="width: 100%" />
+          </el-form-item>
+          <el-form-item label="说明">
+            <el-input v-model="form.remark" type="textarea" :rows="3" placeholder="预算调整说明" />
+          </el-form-item>
+        </el-form>
+      </div>
       <template #footer>
         <div class="dialog-footer">
           <el-button @click="dialogVisible = false">取消</el-button>
@@ -183,6 +221,7 @@ import {
 import { getBudgetList, saveBudget, getDepartmentList } from '@/api/enterprise'
 import { formatDateTime } from '@/utils'
 import BaseChart from '@/components/BaseChart.vue'
+import ResponsiveTable from '@/components/ResponsiveTable.vue'
 
 const loading = ref(false)
 const submitLoading = ref(false)
@@ -417,4 +456,36 @@ onBeforeUnmount(() => { isMounted = false })
 }
 .list-meta { font-size: 12px; color: $gray-500; margin-left: 4px; }
 .dialog-footer { display: flex; justify-content: flex-end; gap: 12px; }
+
+// 弹窗内表单样式
+.dialog-form-wrapper {
+  :deep(.el-form-item) {
+    margin-bottom: 20px;
+  }
+  :deep(.el-form-item:last-child) {
+    margin-bottom: 0;
+  }
+  :deep(.el-form-item__label) {
+    color: $gray-700;
+    font-weight: 500;
+    padding-bottom: 8px !important;
+    line-height: 1.4;
+  }
+  :deep(.el-form-item__content) {
+    line-height: 36px;
+    font-size: 14px;
+  }
+}
+
+.page-header {
+  @media (max-width: 767px) {
+    flex-direction: column; align-items: stretch; gap: 12px; padding: 16px 16px;
+    .page-header__actions { justify-content: flex-end; flex-wrap: wrap; }
+  }
+}
+
+.link-text { color: $gray-900; font-weight: 600; font-size: 14px; }
+.text-warning { color: $brand-warning; }
+.text-danger { color: $brand-danger; }
+.text-success { color: $brand-success; }
 </style>

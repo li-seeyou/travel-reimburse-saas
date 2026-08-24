@@ -1,0 +1,181 @@
+@use './variables.scss' as *;
+
+// ─────────────────────────────────────────────────────────────
+//  响应式工具库
+//  - 5 档断点 mixin（基于 min-width）
+//  - 5 档反向 mixin（基于 max-width）
+//  - 工具类（hide/show, flex 方向, 安全区）
+//  - 表格卡片视图样式
+// ─────────────────────────────────────────────────────────────
+
+// ── min-width mixin（向上匹配） ──
+@mixin xs-up    { @media (min-width: $bp-xs)  { @content; } }
+@mixin sm-up    { @media (min-width: $bp-sm)  { @content; } }
+@mixin md-up    { @media (min-width: $bp-md)  { @content; } }
+@mixin lg-up    { @media (min-width: $bp-lg)  { @content; } }
+@mixin xl-up    { @media (min-width: $bp-xl)  { @content; } }
+
+// ── max-width mixin（向下匹配） ──
+@mixin below-xs { @media (max-width: #{$bp-xs - 1px}) { @content; } }
+@mixin below-sm { @media (max-width: #{$bp-sm - 1px}) { @content; } }
+@mixin below-md { @media (max-width: #{$bp-md - 1px}) { @content; } }
+@mixin below-lg { @media (max-width: #{$bp-lg - 1px}) { @content; } }
+@mixin below-xl { @media (max-width: #{$bp-xl - 1px}) { @content; } }
+
+// ── 区间匹配 ──
+@mixin only-xs  { @media (max-width: #{$bp-xs - 1px}) { @content; } }
+@mixin only-sm  { @media (min-width: $bp-xs) and (max-width: #{$bp-sm - 1px}) { @content; } }
+@mixin only-md  { @media (min-width: $bp-sm) and (max-width: #{$bp-md - 1px}) { @content; } }
+@mixin only-lg  { @media (min-width: $bp-md) and (max-width: #{$bp-lg - 1px}) { @content; } }
+
+// ── 显示/隐藏工具类（基于断点） ──
+// 默认在桌面显示，移动端/平板可隐藏
+.hide-on-mobile  { display: none !important;
+  @include md-up { display: initial !important; } }
+.show-on-mobile  { display: initial !important;
+  @include md-up { display: none !important; } }
+
+.hide-on-tablet  { display: initial !important;
+  @include md-up { display: none !important; } }
+.show-on-tablet  { display: none !important;
+  @include md-up { display: initial !important; } }
+
+.hide-on-desktop { display: initial !important;
+  @include below-md { display: none !important; } }
+.show-on-desktop { display: none !important;
+  @include below-md { display: initial !important; } }
+
+// ── flex 方向工具类 ──
+.flex-mobile-column {
+  @include below-md { flex-direction: column !important; align-items: stretch !important; }
+}
+.flex-mobile-wrap {
+  @include below-md { flex-wrap: wrap !important; }
+}
+
+// ── 安全区适配（iPhone 刘海/底部条） ──
+.safe-top    { padding-top: $safe-area-top; }
+.safe-bottom { padding-bottom: $safe-area-bottom-fallback; }
+.safe-left   { padding-left: env(safe-area-inset-left); }
+.safe-right  { padding-right: env(safe-area-inset-right); }
+
+// ── 文字省略（移动端） ──
+.text-ellipsis-mobile {
+  @include below-sm {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 100%;
+  }
+}
+
+// ─────────────────────────────────────────────────────────────
+//  表格卡片视图（mobile 专用）
+//  使用方式：把 el-table 包在 .responsive-table 容器里，
+//  mobile 模式下用 .responsive-cards 渲染每行卡片。
+// ─────────────────────────────────────────────────────────────
+
+.responsive-table {
+  width: 100%;
+}
+
+.responsive-cards {
+  display: none;
+
+  @include below-sm {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 12px;
+  }
+
+  .responsive-card {
+    background: #fff;
+    border-radius: $radius-md;
+    box-shadow: $shadow-card;
+    padding: 14px 16px;
+    border: 1px solid $gray-100;
+    transition: box-shadow 0.18s;
+
+    &:active { box-shadow: $shadow-card-hover; }
+  }
+
+  .responsive-card__header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 10px;
+    padding-bottom: 10px;
+    border-bottom: 1px dashed $gray-100;
+    font-weight: 600;
+    color: $gray-900;
+    font-size: 14px;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .responsive-card__body {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px 12px;
+  }
+
+  .responsive-card__row {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .responsive-card__label {
+    font-size: 11px;
+    color: $gray-500;
+    line-height: 1.4;
+  }
+
+  .responsive-card__value {
+    font-size: 13px;
+    color: $gray-800;
+    font-weight: 500;
+    line-height: 1.5;
+    word-break: break-all;
+  }
+
+  .responsive-card__actions {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px dashed $gray-100;
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+
+    // 移动端：按钮纵向铺满，操作更易点击
+    @media (max-width: 479px) {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 6px;
+
+      .el-button {
+        width: 100%;
+        justify-content: center;
+        padding: 8px 12px;
+        margin-left: 0 !important;
+      }
+    }
+  }
+
+  .responsive-card__full {
+    grid-column: 1 / -1;
+  }
+
+  // ── 极小屏（< 360px）：卡片内容单列堆叠 ──
+  @media (max-width: 360px) {
+    padding: 10px;
+    gap: 10px;
+
+    .responsive-card { padding: 12px 12px; }
+    .responsive-card__body { grid-template-columns: 1fr; gap: 6px; }
+    .responsive-card__value { font-size: 12.5px; }
+  }
+}

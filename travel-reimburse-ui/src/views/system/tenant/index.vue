@@ -49,7 +49,8 @@
         </div>
       </div>
 
-      <el-table :data="tableData" v-loading="loading" style="width: 100%">
+      <ResponsiveTable :data="tableData" :loading="loading">
+        <template #columns>
         <el-table-column prop="companyName" label="企业名称" min-width="200">
           <template #default="{ row }">
             <div class="tenant-cell">
@@ -97,7 +98,53 @@
             <el-button type="danger" link @click="handleDelete(row)">注销</el-button>
           </template>
         </el-table-column>
-      </el-table>
+        </template>
+
+        <template #card-header="{ row }">
+          <div class="tenant-cell">
+            <div class="tenant-icon"><el-icon><OfficeBuilding /></el-icon></div>
+            <span class="tenant-name">{{ row.companyName }}</span>
+          </div>
+          <span class="status-tag" :class="row.status === 1 ? 'status-approved' : 'status-rejected'">
+            <span class="status-dot" />
+            {{ row.status === 1 ? '正常' : '冻结' }}
+          </span>
+        </template>
+
+        <template #card-body="{ row }">
+          <div class="responsive-card__row responsive-card__full">
+            <span class="responsive-card__label">统一社会信用代码</span>
+            <span class="responsive-card__value link-text">{{ row.creditCode || '—' }}</span>
+          </div>
+          <div class="responsive-card__row">
+            <span class="responsive-card__label">联系人</span>
+            <span class="responsive-card__value">{{ row.contactName || '—' }}</span>
+          </div>
+          <div class="responsive-card__row">
+            <span class="responsive-card__label">联系电话</span>
+            <span class="responsive-card__value">{{ row.contactPhone || '—' }}</span>
+          </div>
+          <div class="responsive-card__row responsive-card__full">
+            <span class="responsive-card__label">业务配置</span>
+            <span class="responsive-card__value" style="display: flex; flex-wrap: wrap; gap: 4px;">
+              <span class="config-pill"><el-icon><Calendar /></el-icon> 截止日 {{ row.closeDay }}号</span>
+              <span class="config-pill"><el-icon><Clock /></el-icon> 审批 {{ row.auditDay }}天</span>
+              <span class="config-pill"><el-icon><Histogram /></el-icon> {{ row.limitQps }} QPS</span>
+            </span>
+          </div>
+          <div class="responsive-card__row responsive-card__full">
+            <span class="responsive-card__label">创建时间</span>
+            <span class="responsive-card__value">{{ formatDateTime(row.createTime, 'YYYY-MM-DD HH:mm') }}</span>
+          </div>
+        </template>
+
+        <template #card-actions="{ row }">
+          <el-button type="primary" size="small" link @click="handleEdit(row)">编辑</el-button>
+          <el-button v-if="row.status === 0" type="success" size="small" link @click="handleEnable(row)">启用</el-button>
+          <el-button v-else type="warning" size="small" link @click="handleFreeze(row)">冻结</el-button>
+          <el-button type="danger" size="small" link @click="handleDelete(row)">注销</el-button>
+        </template>
+      </ResponsiveTable>
 
       <div class="table-pagination">
         <el-pagination
@@ -177,6 +224,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { OfficeBuilding, Calendar, Clock, Histogram, Search, Refresh, RefreshLeft, Plus } from '@element-plus/icons-vue'
 import { getTenantList, addTenant, updateTenant, deleteTenant, enableTenant, freezeTenant } from '@/api/tenant'
 import { formatDateTime } from '@/utils'
+import ResponsiveTable from '@/components/ResponsiveTable.vue'
 
 const loading = ref(false)
 const submitLoading = ref(false)

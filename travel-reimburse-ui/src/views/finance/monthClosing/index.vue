@@ -18,12 +18,6 @@
       </div>
     </div>
 
-    <!-- 顶部功能说明 -->
-    <div class="bank-tip">
-      <el-icon><InfoFilled /></el-icon>
-      <span>月度关账用于<strong>冻结当月报销数据</strong>：关账后该月不可提交、修改、撤回或审批；如需调整请走解账流程（受宽限期限制）</span>
-    </div>
-
     <!-- 快捷关账卡片 -->
     <div class="quick-card">
       <div class="quick-left">
@@ -87,7 +81,8 @@
         </div>
       </div>
 
-      <el-table :data="filteredList" v-loading="loading" style="width: 100%">
+      <ResponsiveTable :data="filteredList" :loading="loading">
+        <template #columns>
         <el-table-column prop="closeMonth" label="关账月份" min-width="120" align="center">
           <template #default="{ row }">
             <span class="month-cell">
@@ -157,7 +152,63 @@
             <el-button type="info" link @click="handleViewDetail(row)">详情</el-button>
           </template>
         </el-table-column>
-      </el-table>
+        </template>
+
+        <template #card-header="{ row }">
+          <span class="month-cell">
+            <el-icon><Calendar /></el-icon>
+            {{ row.closeMonth }}
+          </span>
+          <span class="status-tag" :class="row.isClosed ? 'status-approved' : 'status-pending'">
+            <span class="status-dot" />
+            {{ row.isClosed ? '已关账' : '未关账' }}
+          </span>
+        </template>
+
+        <template #card-body="{ row }">
+          <div class="responsive-card__row">
+            <span class="responsive-card__label">关账人</span>
+            <span class="responsive-card__value">{{ row.closedByName || '—' }}</span>
+          </div>
+          <div class="responsive-card__row">
+            <span class="responsive-card__label">关账时间</span>
+            <span class="responsive-card__value">{{ row.closedAt ? formatMonth(row.closedAt) : '—' }}</span>
+          </div>
+          <div class="responsive-card__row responsive-card__full">
+            <span class="responsive-card__label">关账说明</span>
+            <span class="responsive-card__value">{{ row.closedRemark || '—' }}</span>
+          </div>
+          <div class="responsive-card__row">
+            <span class="responsive-card__label">解账人</span>
+            <span class="responsive-card__value">{{ row.reopenedByName || '—' }}</span>
+          </div>
+          <div class="responsive-card__row">
+            <span class="responsive-card__label">解账时间</span>
+            <span class="responsive-card__value">{{ row.reopenedAt ? formatMonth(row.reopenedAt) : '—' }}</span>
+          </div>
+          <div class="responsive-card__row responsive-card__full">
+            <span class="responsive-card__label">解账原因</span>
+            <span class="responsive-card__value" :class="{ 'text-danger': row.reopenRemark }">{{ row.reopenRemark || '—' }}</span>
+          </div>
+          <div class="responsive-card__row">
+            <span class="responsive-card__label">待付款单</span>
+            <span class="responsive-card__value">
+              <span v-if="row.pendingPaymentCount > 0" class="status-tag status-processing">
+                <span class="status-dot" />
+                {{ row.pendingPaymentCount }}
+              </span>
+              <span v-else class="text-muted">0</span>
+            </span>
+          </div>
+        </template>
+
+        <template #card-actions="{ row }">
+          <el-button type="primary" size="small" link @click="handleCheckPending(row)">查待付款</el-button>
+          <el-button v-if="!row.isClosed" type="success" size="small" link @click="openCloseForMonth(row)">关账</el-button>
+          <el-button v-if="row.isClosed" type="warning" size="small" link @click="openReopenForMonth(row)">解账</el-button>
+          <el-button type="info" size="small" link @click="handleViewDetail(row)">详情</el-button>
+        </template>
+      </ResponsiveTable>
     </div>
 
     <!-- 待付款清单弹窗 -->
@@ -269,6 +320,7 @@ import {
   getClosingList, getClosingStatus, getPendingPayment,
   closeMonth, reopenMonth
 } from '@/api/finance'
+import ResponsiveTable from '@/components/ResponsiveTable.vue'
 
 const loading = ref(false)
 const pendingLoading = ref(false)
@@ -441,21 +493,6 @@ onBeforeUnmount(() => { isMounted = false })
 
 .page-container { padding: 0; }
 
-.bank-tip {
-  background: linear-gradient(135deg, rgba(91, 107, 245, 0.06) 0%, rgba(124, 58, 237, 0.06) 100%);
-  border: 1px solid rgba(91, 107, 245, 0.2);
-  border-radius: $radius-md;
-  padding: 12px 18px;
-  margin-bottom: 18px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-  color: $gray-700;
-  .el-icon { color: $brand-primary; }
-  strong { font-weight: 600; color: $brand-primary-2; }
-}
-
 .quick-card {
   background: #fff;
   padding: 20px 24px;
@@ -494,6 +531,8 @@ onBeforeUnmount(() => { isMounted = false })
   align-items: center;
   gap: 12px;
   flex-wrap: wrap;
+
+  .el-date-editor { width: 180px; }
 }
 
 .list-meta {
@@ -582,4 +621,49 @@ onBeforeUnmount(() => { isMounted = false })
 .dialog-footer { display: flex; justify-content: flex-end; gap: 12px; }
 
 @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+
+// 响应式
+.page-header {
+  @media (max-width: 767px) {
+    flex-direction: column; align-items: stretch; gap: 12px; padding: 16px 16px;
+    .page-header__actions { justify-content: flex-end; flex-wrap: wrap; }
+  }
+}
+
+.quick-card {
+  @media (max-width: 767px) {
+    flex-direction: column; align-items: stretch; gap: 14px; padding: 14px 14px;
+    .quick-right { width: 100%; }
+    .quick-right .el-date-editor { flex: 1; min-width: 0; }
+    .quick-right .el-button { flex: 1; }
+  }
+  @media (max-width: 479px) {
+    .quick-right .el-button { padding: 9px 10px; font-size: 12.5px; }
+  }
+}
+
+.table-toolbar {
+  @media (max-width: 767px) {
+    flex-direction: column; align-items: stretch; gap: 6px;
+  }
+}
+
+.pending-summary {
+  @media (max-width: 479px) { gap: 16px; padding: 12px 14px; }
+}
+.summary-bar {
+  @media (max-width: 767px) {
+    gap: 12px; padding: 12px 14px;
+    .summary-divider { display: none; }
+    .summary-item { flex: 1 1 calc(50% - 12px); min-width: 110px; }
+    .summary-icon { width: 32px; height: 32px; font-size: 16px; }
+    .summary-value { font-size: 16px; }
+  }
+}
+:deep(.el-descriptions) {
+  @media (max-width: 991px) { .el-descriptions__label, .el-descriptions__content { padding: 10px 12px; } }
+  @media (max-width: 767px) {
+    .el-descriptions__label { width: 35% !important; min-width: 100px; }
+  }
+}
 </style>

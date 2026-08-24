@@ -2,13 +2,15 @@ import request from '@/utils/request'
 
 /**
  * 首页仪表盘API - 根据角色调用不同的后端服务
+ * GET 请求统一加 _t 时间戳，防止浏览器缓存导致首页待办/数据不刷新
  */
 
 // 获取员工首页数据
 export function getEmployeeDashboard() {
   return request({
     url: '/expense-core-service/dashboard/employee',
-    method: 'get'
+    method: 'get',
+    params: { _t: Date.now() }
   })
 }
 
@@ -16,7 +18,8 @@ export function getEmployeeDashboard() {
 export function getDeptManagerDashboard() {
   return request({
     url: '/audit-flow-service/dashboard/deptManager',
-    method: 'get'
+    method: 'get',
+    params: { _t: Date.now() }
   })
 }
 
@@ -24,7 +27,8 @@ export function getDeptManagerDashboard() {
 export function getFinanceDashboard() {
   return request({
     url: '/finance-settle-service/dashboard/finance',
-    method: 'get'
+    method: 'get',
+    params: { _t: Date.now() }
   })
 }
 
@@ -32,7 +36,8 @@ export function getFinanceDashboard() {
 export function getEnterpriseAdminDashboard() {
   return request({
     url: '/tenant-user-service/dashboard/enterpriseAdmin',
-    method: 'get'
+    method: 'get',
+    params: { _t: Date.now() }
   })
 }
 
@@ -40,7 +45,8 @@ export function getEnterpriseAdminDashboard() {
 export function getPlatformAdminDashboard() {
   return request({
     url: '/tenant-user-service/dashboard/platformAdmin',
-    method: 'get'
+    method: 'get',
+    params: { _t: Date.now() }
   })
 }
 

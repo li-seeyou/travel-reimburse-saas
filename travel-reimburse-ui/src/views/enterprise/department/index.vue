@@ -49,7 +49,8 @@
         </div>
       </div>
 
-      <el-table :data="filteredTableData" row-key="id" default-expand-all v-loading="loading" style="width: 100%">
+      <ResponsiveTable :data="filteredTableData" :loading="loading" row-key="id" default-expand-all style="width: 100%">
+        <template #columns>
         <el-table-column prop="deptName" label="部门名称" min-width="200">
           <template #default="{ row }">
             <div class="dept-cell">
@@ -82,7 +83,37 @@
             <el-button type="danger" link @click="handleDelete(row)" :disabled="row.children?.length > 0">删除</el-button>
           </template>
         </el-table-column>
-      </el-table>
+        </template>
+
+        <template #card-header="{ row }">
+          <span class="link-text">{{ row.deptName }}</span>
+          <span class="status-tag" :class="row.status === 1 ? 'status-approved' : 'status-cancelled'">
+            <span class="status-dot" />
+            {{ row.status === 1 ? '正常' : '停用' }}
+          </span>
+        </template>
+
+        <template #card-body="{ row }">
+          <div class="responsive-card__row">
+            <span class="responsive-card__label">部门主管</span>
+            <span class="responsive-card__value">{{ row.deptManagerName || '—' }}</span>
+          </div>
+          <div class="responsive-card__row">
+            <span class="responsive-card__label">创建时间</span>
+            <span class="responsive-card__value">{{ formatDateTime(row.createTime, 'YYYY-MM-DD HH:mm') }}</span>
+          </div>
+          <div class="responsive-card__row">
+            <span class="responsive-card__label">子部门</span>
+            <span class="responsive-card__value">{{ row.children?.length > 0 ? `${row.children.length} 个子部门` : '无' }}</span>
+          </div>
+        </template>
+
+        <template #card-actions="{ row }">
+          <el-button type="primary" size="small" link @click="handleAdd(row)">新增子部门</el-button>
+          <el-button type="primary" size="small" link @click="handleEdit(row)">编辑</el-button>
+          <el-button type="danger" size="small" link @click="handleDelete(row)" :disabled="row.children?.length > 0">删除</el-button>
+        </template>
+      </ResponsiveTable>
     </div>
 
     <el-dialog v-model="dialogVisible" :title="dialogTitle" width="500px">
@@ -116,6 +147,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { OfficeBuilding, Search, Refresh, RefreshLeft, Plus } from '@element-plus/icons-vue'
 import { getDepartmentTree, addDepartment, updateDepartment, deleteDepartment } from '@/api/enterprise'
 import { formatDateTime } from '@/utils'
+import ResponsiveTable from '@/components/ResponsiveTable.vue'
 
 const loading = ref(false)
 const submitLoading = ref(false)
@@ -212,4 +244,13 @@ onBeforeUnmount(() => { isMounted = false })
 }
 .list-meta { font-size: 12px; color: $gray-500; margin-left: 4px; }
 .dialog-footer { display: flex; justify-content: flex-end; gap: 12px; }
+
+.page-header {
+  @media (max-width: 767px) {
+    flex-direction: column; align-items: stretch; gap: 12px; padding: 16px 16px;
+    .page-header__actions { justify-content: flex-end; flex-wrap: wrap; }
+  }
+}
+
+.link-text { color: $gray-900; font-weight: 500; font-family: 'SF Mono', Menlo, Consolas, monospace; font-size: 14px; }
 </style>

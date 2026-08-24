@@ -54,7 +54,8 @@
               <el-icon><Delete /></el-icon><span>清空死信</span>
             </el-button>
           </div>
-          <el-table :data="mqStats" size="small" style="width: 100%">
+          <ResponsiveTable :data="mqStats" size="small">
+            <template #columns>
             <el-table-column prop="queueName" label="队列名称" min-width="160" />
             <el-table-column prop="pendingCount" label="待消费" width="90" align="center">
               <template #default="{ row }">
@@ -74,7 +75,27 @@
                 </span>
               </template>
             </el-table-column>
-          </el-table>
+            </template>
+
+            <template #card-header="{ row }">
+              <span class="responsive-card__value" style="font-weight: 600; color: var(--gray-900);">{{ row.queueName }}</span>
+              <span class="status-tag" :class="row.status === '正常' ? 'status-approved' : 'status-rejected'">
+                <span class="status-dot" />
+                {{ row.status }}
+              </span>
+            </template>
+
+            <template #card-body="{ row }">
+              <div class="responsive-card__row">
+                <span class="responsive-card__label">待消费</span>
+                <span class="responsive-card__value stat-num">{{ row.pendingCount }}</span>
+              </div>
+              <div class="responsive-card__row">
+                <span class="responsive-card__label">消费者</span>
+                <span class="responsive-card__value stat-num">{{ row.consumerCount }}</span>
+              </div>
+            </template>
+          </ResponsiveTable>
         </div>
       </el-col>
     </el-row>
@@ -87,7 +108,8 @@
               <el-icon><Timer /></el-icon> 定时任务管理
             </div>
           </div>
-          <el-table :data="jobs" size="small" style="width: 100%">
+          <ResponsiveTable :data="jobs" size="small">
+            <template #columns>
             <el-table-column prop="jobName" label="任务名称" min-width="160" />
             <el-table-column prop="cron" label="Cron表达式" width="120" align="center">
               <template #default="{ row }"><span class="cron-text">{{ row.cron }}</span></template>
@@ -105,7 +127,27 @@
                 <el-button type="primary" link size="small" @click="handleRunJob(row)">执行</el-button>
               </template>
             </el-table-column>
-          </el-table>
+            </template>
+
+            <template #card-header="{ row }">
+              <div style="display: flex; flex-direction: column; gap: 4px; min-width: 0;">
+                <span style="font-weight: 600; color: var(--gray-900); font-size: 14px;">{{ row.jobName }}</span>
+                <span class="cron-text">{{ row.cron }}</span>
+              </div>
+              <el-switch v-model="row.status" @change="handleToggleJob(row)" />
+            </template>
+
+            <template #card-body="{ row }">
+              <div class="responsive-card__row responsive-card__full">
+                <span class="responsive-card__label">上次执行</span>
+                <span class="responsive-card__value">{{ formatDateTime(row.lastRunTime, 'YYYY-MM-DD HH:mm') }}</span>
+              </div>
+            </template>
+
+            <template #card-actions="{ row }">
+              <el-button type="primary" size="small" link @click="handleRunJob(row)">执行</el-button>
+            </template>
+          </ResponsiveTable>
         </div>
       </el-col>
 
@@ -150,7 +192,8 @@
           <el-icon><Refresh /></el-icon><span>刷新日志</span>
         </el-button>
       </div>
-      <el-table :data="logs" style="width: 100%">
+      <ResponsiveTable :data="logs" :loading="loading">
+        <template #columns>
         <el-table-column prop="operator" label="操作人" min-width="120" />
         <el-table-column prop="action" label="操作类型" min-width="160" />
         <el-table-column prop="target" label="操作对象" min-width="220" show-overflow-tooltip />
@@ -168,7 +211,34 @@
         <el-table-column prop="createTime" label="操作时间" min-width="170">
           <template #default="{ row }">{{ formatDateTime(row.createTime, 'YYYY-MM-DD HH:mm') }}</template>
         </el-table-column>
-      </el-table>
+        </template>
+
+        <template #card-header="{ row }">
+          <div style="display: flex; flex-direction: column; gap: 2px; min-width: 0;">
+            <span style="font-weight: 600; color: var(--gray-900);">{{ row.operator }}</span>
+            <span style="font-size: 12px; color: var(--gray-500);">{{ row.action }}</span>
+          </div>
+          <span class="status-tag" :class="row.result === '成功' ? 'status-approved' : 'status-rejected'">
+            <span class="status-dot" />
+            {{ row.result }}
+          </span>
+        </template>
+
+        <template #card-body="{ row }">
+          <div class="responsive-card__row responsive-card__full">
+            <span class="responsive-card__label">操作对象</span>
+            <span class="responsive-card__value">{{ row.target || '—' }}</span>
+          </div>
+          <div class="responsive-card__row">
+            <span class="responsive-card__label">IP 地址</span>
+            <span class="responsive-card__value link-text">{{ row.ip || '—' }}</span>
+          </div>
+          <div class="responsive-card__row">
+            <span class="responsive-card__label">操作时间</span>
+            <span class="responsive-card__value">{{ formatDateTime(row.createTime, 'YYYY-MM-DD HH:mm') }}</span>
+          </div>
+        </template>
+      </ResponsiveTable>
     </div>
   </div>
 </template>
@@ -186,6 +256,7 @@ import {
   getOperationLogs, refreshLogs
 } from '@/api/operation'
 import { formatDateTime } from '@/utils'
+import ResponsiveTable from '@/components/ResponsiveTable.vue'
 
 const loading = ref(false)
 const gatewayConfig = reactive({ globalQps: 1000, userQps: 100, circuitBreakerRate: 70 })
@@ -240,6 +311,9 @@ onBeforeUnmount(() => { isMounted = false })
   border-radius: $radius-md;
   box-shadow: $shadow-card;
   padding: 20px 24px;
+  margin-bottom: 0;
+
+  @media (max-width: 767px) { padding: 16px 16px; border-radius: $radius-sm; }
 }
 .panel-header {
   display: flex; justify-content: space-between; align-items: center;
@@ -297,4 +371,7 @@ onBeforeUnmount(() => { isMounted = false })
   color: $gray-700; font-family: 'SF Mono', Menlo, Consolas, monospace;
   font-size: 13px;
 }
+
+// 响应式
+:deep(.el-row) { row-gap: 14px; }
 </style>

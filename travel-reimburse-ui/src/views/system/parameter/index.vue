@@ -43,7 +43,8 @@
         </div>
       </div>
 
-      <el-table :data="tableData" v-loading="loading" style="width: 100%">
+      <ResponsiveTable :data="tableData" :loading="loading">
+        <template #columns>
         <el-table-column prop="paramKey" label="参数键名" min-width="200">
           <template #default="{ row }">
             <span class="link-text">{{ row.paramKey }}</span>
@@ -67,7 +68,34 @@
             <el-button type="primary" link @click="handleEdit(row)">编辑</el-button>
           </template>
         </el-table-column>
-      </el-table>
+        </template>
+
+        <template #card-header="{ row }">
+          <div style="display: flex; flex-direction: column; gap: 2px; min-width: 0;">
+            <span class="param-name">{{ row.paramName }}</span>
+            <span class="link-text" style="font-size: 12px;">{{ row.paramKey }}</span>
+          </div>
+          <span class="param-value">
+            <el-icon><Setting /></el-icon>
+            {{ row.paramValue }}
+          </span>
+        </template>
+
+        <template #card-body="{ row }">
+          <div class="responsive-card__row responsive-card__full">
+            <span class="responsive-card__label">参数说明</span>
+            <span class="responsive-card__value">{{ row.description || '—' }}</span>
+          </div>
+          <div class="responsive-card__row responsive-card__full">
+            <span class="responsive-card__label">更新时间</span>
+            <span class="responsive-card__value">{{ formatDateTime(row.updateTime, 'YYYY-MM-DD HH:mm') }}</span>
+          </div>
+        </template>
+
+        <template #card-actions="{ row }">
+          <el-button type="primary" size="small" link @click="handleEdit(row)">编辑</el-button>
+        </template>
+      </ResponsiveTable>
     </div>
 
     <el-dialog v-model="dialogVisible" title="修改全局参数" width="520px">
@@ -105,6 +133,7 @@ import { ElMessage } from 'element-plus'
 import { Tools, Setting, InfoFilled, Search, Refresh, RefreshLeft, Edit } from '@element-plus/icons-vue'
 import { getGlobalConfig, updateGlobalConfig } from '@/api/tenant'
 import { formatDateTime } from '@/utils'
+import ResponsiveTable from '@/components/ResponsiveTable.vue'
 
 const loading = ref(false)
 const submitLoading = ref(false)
@@ -183,6 +212,8 @@ onBeforeUnmount(() => { isMounted = false })
   font-variant-numeric: tabular-nums;
   .el-icon { font-size: 12px; }
 }
+
+.param-name { color: $gray-900; font-weight: 600; font-size: 14px; }
 
 .form-tip { margin-left: 8px; color: $gray-500; font-size: 12px; }
 

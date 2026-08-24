@@ -87,9 +87,10 @@
               </div>
             </div>
 
-            <el-table :data="tableData" v-loading="loading" @selection-change="handleSelectionChange" style="width: 100%">
+            <ResponsiveTable :data="tableData" :loading="loading" @selection-change="handleSelectionChange">
+              <template #columns>
               <el-table-column type="selection" width="50" :selectable="(row) => !row._closed" />
-              <el-table-column prop="bizType" label="类型" width="100" align="center">
+              <el-table-column prop="bizType" label="类型" width="110" align="center">
                 <template #default="{ row }">
                   <span class="biz-type" :class="row.bizType === 1 ? 'biz-bill' : 'biz-travel'">
                     <el-icon><Document v-if="row.bizType === 1" /><Position v-else /></el-icon>
@@ -123,7 +124,41 @@
                   </span>
                 </template>
               </el-table-column>
-            </el-table>
+              </template>
+
+              <template #card-header="{ row }">
+                <span class="link-text">{{ row.billNo }}</span>
+                <span class="biz-type" :class="row.bizType === 1 ? 'biz-bill' : 'biz-travel'">
+                  <el-icon><Document v-if="row.bizType === 1" /><Position v-else /></el-icon>
+                  {{ row.bizType === 1 ? '报销单' : '出差申请' }}
+                </span>
+              </template>
+
+              <template #card-body="{ row }">
+                <div class="responsive-card__row">
+                  <span class="responsive-card__label">申请人</span>
+                  <span class="responsive-card__value">{{ row.empName }}</span>
+                </div>
+                <div class="responsive-card__row">
+                  <span class="responsive-card__label">金额</span>
+                  <span class="responsive-card__value money">¥{{ row.totalAmount?.toLocaleString() }}</span>
+                </div>
+                <div class="responsive-card__row responsive-card__full">
+                  <span class="responsive-card__label">出差地点</span>
+                  <span class="responsive-card__value">{{ row.travelAddr || '—' }}</span>
+                </div>
+                <div class="responsive-card__row responsive-card__full">
+                  <span class="responsive-card__label">提交时间</span>
+                  <span class="responsive-card__value">{{ formatDateTime(row.createTime, 'YYYY-MM-DD HH:mm') }}</span>
+                </div>
+              </template>
+
+              <template #card-actions="{ row }">
+                <el-button type="primary" size="small" link @click="handleView(row)">查看</el-button>
+                <el-button v-if="!row._closed" type="success" size="small" link @click="handleApprove(row)">同意</el-button>
+                <el-button v-if="!row._closed" type="danger" size="small" link @click="handleReject(row)">驳回</el-button>
+              </template>
+            </ResponsiveTable>
 
             <div class="table-pagination">
               <el-pagination v-model:current-page="pagination.page" v-model:page-size="pagination.size"
@@ -148,32 +183,65 @@
               </div>
             </div>
 
-            <el-table :data="auditedData" v-loading="auditedLoading" style="width: 100%">
-              <el-table-column prop="billNo" label="单据编号" min-width="180">
-                <template #default="{ row }"><span class="link-text">{{ row.billNo }}</span></template>
-              </el-table-column>
-              <el-table-column prop="empName" label="申请人" min-width="100" />
-              <el-table-column prop="totalAmount" label="报销金额" min-width="130" align="right">
-                <template #default="{ row }"><span class="money">¥{{ row.totalAmount?.toLocaleString() }}</span></template>
-              </el-table-column>
-              <el-table-column prop="auditResult" label="审批结果" width="120" align="center">
-                <template #default="{ row }">
-                  <span class="status-tag" :class="row.auditResult === 1 ? 'status-approved' : 'status-rejected'">
-                    <span class="status-dot" />
-                    {{ row.auditResult === 1 ? '同意' : '驳回' }}
-                  </span>
-                </template>
-              </el-table-column>
-              <el-table-column prop="auditOpinion" label="审批意见" min-width="200" show-overflow-tooltip />
-              <el-table-column prop="auditTime" label="审批时间" min-width="170">
-                <template #default="{ row }">{{ formatDateTime(row.auditTime, 'YYYY-MM-DD HH:mm') }}</template>
-              </el-table-column>
-              <el-table-column label="操作" width="100" align="center" fixed="right">
-                <template #default="{ row }">
-                  <el-button type="primary" link @click="handleView(row)">查看</el-button>
-                </template>
-              </el-table-column>
-            </el-table>
+<ResponsiveTable :data="auditedData" :loading="auditedLoading">
+            <template #columns>
+            <el-table-column prop="billNo" label="单据编号" min-width="180">
+              <template #default="{ row }"><span class="link-text">{{ row.billNo }}</span></template>
+            </el-table-column>
+            <el-table-column prop="empName" label="申请人" min-width="100" />
+            <el-table-column prop="totalAmount" label="报销金额" min-width="130" align="right">
+              <template #default="{ row }"><span class="money">¥{{ row.totalAmount?.toLocaleString() }}</span></template>
+            </el-table-column>
+            <el-table-column prop="auditResult" label="审批结果" width="120" align="center">
+              <template #default="{ row }">
+                <span class="status-tag" :class="row.auditResult === 1 ? 'status-approved' : 'status-rejected'">
+                  <span class="status-dot" />
+                  {{ row.auditResult === 1 ? '同意' : '驳回' }}
+                </span>
+              </template>
+            </el-table-column>
+            <el-table-column prop="auditOpinion" label="审批意见" min-width="200" show-overflow-tooltip />
+            <el-table-column prop="auditTime" label="审批时间" min-width="170">
+              <template #default="{ row }">{{ formatDateTime(row.auditTime, 'YYYY-MM-DD HH:mm') }}</template>
+            </el-table-column>
+            <el-table-column label="操作" width="100" align="center" fixed="right">
+              <template #default="{ row }">
+                <el-button type="primary" link @click="handleView(row)">查看</el-button>
+              </template>
+            </el-table-column>
+            </template>
+
+            <template #card-header="{ row }">
+              <span class="link-text">{{ row.billNo }}</span>
+              <span class="status-tag" :class="row.auditResult === 1 ? 'status-approved' : 'status-rejected'">
+                <span class="status-dot" />
+                {{ row.auditResult === 1 ? '同意' : '驳回' }}
+              </span>
+            </template>
+
+            <template #card-body="{ row }">
+              <div class="responsive-card__row">
+                <span class="responsive-card__label">申请人</span>
+                <span class="responsive-card__value">{{ row.empName }}</span>
+              </div>
+              <div class="responsive-card__row">
+                <span class="responsive-card__label">报销金额</span>
+                <span class="responsive-card__value money">¥{{ row.totalAmount?.toLocaleString() }}</span>
+              </div>
+              <div class="responsive-card__row responsive-card__full">
+                <span class="responsive-card__label">审批意见</span>
+                <span class="responsive-card__value">{{ row.auditOpinion || '—' }}</span>
+              </div>
+              <div class="responsive-card__row responsive-card__full">
+                <span class="responsive-card__label">审批时间</span>
+                <span class="responsive-card__value">{{ formatDateTime(row.auditTime, 'YYYY-MM-DD HH:mm') }}</span>
+              </div>
+            </template>
+
+            <template #card-actions="{ row }">
+              <el-button type="primary" size="small" link @click="handleView(row)">查看</el-button>
+            </template>
+          </ResponsiveTable>
 
             <div class="table-pagination">
               <el-pagination v-model:current-page="auditedPagination.page" v-model:page-size="auditedPagination.size"
@@ -254,6 +322,7 @@ import { getExpenseBillById } from '@/api/expense'
 import { formatDateTime } from '@/utils'
 import { useMonthClosingStore } from '@/store/monthClosing'
 import { useUserStore } from '@/store/user'
+import ResponsiveTable from '@/components/ResponsiveTable.vue'
 
 const route = useRoute()
 const bizType = computed(() => route.meta.bizType)
@@ -442,6 +511,7 @@ onBeforeUnmount(() => { isMounted = false })
   display: inline-flex; align-items: center; gap: 4px;
   padding: 2px 10px; border-radius: 4px;
   font-size: 12px; font-weight: 500;
+  .el-icon { flex-shrink: 0; }
   &.biz-bill {
     background: rgba(91, 107, 245, 0.1); color: $brand-primary;
   }
@@ -458,4 +528,20 @@ onBeforeUnmount(() => { isMounted = false })
 }
 .text-muted { color: $gray-400; }
 .dialog-footer { display: flex; justify-content: flex-end; gap: 12px; }
+
+.page-header {
+  @media (max-width: 767px) {
+    flex-direction: column; align-items: stretch; gap: 12px; padding: 16px 16px;
+    .page-header__actions { justify-content: flex-end; }
+  }
+}
+.summary-bar {
+  @media (max-width: 767px) {
+    gap: 12px; padding: 12px 14px;
+    .summary-divider { display: none; }
+    .summary-item { flex: 1 1 calc(50% - 12px); min-width: 110px; }
+    .summary-icon { width: 32px; height: 32px; font-size: 16px; }
+    .summary-value { font-size: 16px; }
+  }
+}
 </style>

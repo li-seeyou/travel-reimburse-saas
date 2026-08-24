@@ -52,17 +52,6 @@
           <p class="hero-subtitle">{{ roleWelcome }}</p>
         </div>
 
-        <div class="hero-stats">
-          <div class="hero-stat">
-            <span class="stat-num">{{ stats.monthBills || 0 }}</span>
-            <span class="stat-label">本月单据</span>
-          </div>
-          <div class="hero-divider"></div>
-          <div class="hero-stat">
-            <span class="stat-num">¥{{ formatMoney(stats.monthPayAmount || 0) }}</span>
-            <span class="stat-label">月度付款</span>
-          </div>
-        </div>
       </div>
     </div>
 
@@ -251,21 +240,17 @@
             <span>快捷入口</span>
           </div>
           <div class="quick-grid">
-            <div class="quick-btn" @click="$router.push('/travel/apply')">
+            <div class="quick-btn" @click="openAddTravel">
               <div class="quick-icon" style="background:linear-gradient(135deg,#5b6bf5,#7c3aed);box-shadow:0 4px 12px -4px rgba(91,107,245,0.4)"><el-icon><Promotion /></el-icon></div>
-              <span>出差申请</span>
+              <span>新建出差</span>
             </div>
-            <div class="quick-btn" @click="$router.push('/expense/bill')">
+            <div class="quick-btn" @click="openAddBill">
               <div class="quick-icon" style="background:linear-gradient(135deg,#7c3aed,#ec4899);box-shadow:0 4px 12px -4px rgba(124,58,237,0.4)"><el-icon><Document /></el-icon></div>
-              <span>新建报销单</span>
+              <span>新建报销</span>
             </div>
-            <div class="quick-btn" @click="$router.push('/expense/invoice')">
-              <div class="quick-icon" style="background:linear-gradient(135deg,#06b6d4,#0ea5e9);box-shadow:0 4px 12px -4px rgba(6,182,212,0.4)"><el-icon><Tickets /></el-icon></div>
-              <span>发票上传</span>
-            </div>
-            <div class="quick-btn" @click="$router.push('/expense/bill?type=mine')">
-              <div class="quick-icon" style="background:linear-gradient(135deg,#10b981,#06b6d4);box-shadow:0 4px 12px -4px rgba(16,185,129,0.4)"><el-icon><List /></el-icon></div>
-              <span>我的报销</span>
+            <div class="quick-btn" @click="openMyIncome">
+              <div class="quick-icon" style="background:linear-gradient(135deg,#10b981,#06b6d4);box-shadow:0 4px 12px -4px rgba(16,185,129,0.4)"><el-icon><Wallet /></el-icon></div>
+              <span>报销明细</span>
             </div>
           </div>
         </div>
@@ -424,7 +409,8 @@
             <el-button type="primary" link style="margin-left:auto" @click="detailDialogVisible = true">查看详情</el-button>
           </div>
           <BaseChart :option="deptExpenseChartOption" height="280px" v-if="deptExpense.length>0" />
-          <el-table :data="deptExpense" style="width:100%" :show-header="true" v-else>
+          <ResponsiveTable v-else :data="deptExpense">
+            <template #columns>
             <el-table-column prop="deptName" label="部门" min-width="140" />
             <el-table-column prop="bills" label="单据数" width="100" align="center" />
             <el-table-column label="报销金额" min-width="120" align="right">
@@ -436,7 +422,28 @@
                 <el-progress :percentage="row.usageRate||0" :color="getProgressColor(row.usageRate||0)" :stroke-width="10" />
               </template>
             </el-table-column>
-          </el-table>
+            </template>
+
+            <template #card-header="{ row }">
+              <span class="responsive-card__value" style="font-weight: 600;">{{ row.deptName }}</span>
+              <span class="money" style="font-size: 13px;">¥{{ (row.totalAmount||0).toLocaleString() }}</span>
+            </template>
+
+            <template #card-body="{ row }">
+              <div class="responsive-card__row">
+                <span class="responsive-card__label">单据数</span>
+                <span class="responsive-card__value">{{ row.bills || 0 }}</span>
+              </div>
+              <div class="responsive-card__row">
+                <span class="responsive-card__label">预算金额</span>
+                <span class="responsive-card__value">¥{{ (row.budgetAmount||0).toLocaleString() }}</span>
+              </div>
+              <div class="responsive-card__row responsive-card__full">
+                <span class="responsive-card__label">使用率</span>
+                <el-progress :percentage="row.usageRate||0" :color="getProgressColor(row.usageRate||0)" :stroke-width="10" />
+              </div>
+            </template>
+          </ResponsiveTable>
         </div>
 
         <!-- 本月各部门报销概览 - 详情弹窗 -->
@@ -517,7 +524,8 @@
             <span>最近注册企业</span>
             <el-button type="primary" link @click="$router.push('/system/tenant')" style="margin-left:auto">查看全部 →</el-button>
           </div>
-          <el-table :data="recentTenants" style="width:100%">
+          <ResponsiveTable :data="recentTenants">
+            <template #columns>
             <el-table-column prop="companyName" label="企业名称" min-width="180" />
             <el-table-column prop="contactName" label="联系人" min-width="100" />
             <el-table-column prop="contactPhone" label="联系电话" min-width="130" />
@@ -527,7 +535,28 @@
               </template>
             </el-table-column>
             <el-table-column prop="createTime" label="注册时间" min-width="160" />
-          </el-table>
+            </template>
+
+            <template #card-header="{ row }">
+              <span class="responsive-card__value" style="font-weight: 600;">{{ row.companyName }}</span>
+              <el-tag :type="row.status===1?'success':'info'" size="small">{{ row.status===1?'正常':'冻结' }}</el-tag>
+            </template>
+
+            <template #card-body="{ row }">
+              <div class="responsive-card__row">
+                <span class="responsive-card__label">联系人</span>
+                <span class="responsive-card__value">{{ row.contactName || '—' }}</span>
+              </div>
+              <div class="responsive-card__row">
+                <span class="responsive-card__label">联系电话</span>
+                <span class="responsive-card__value">{{ row.contactPhone || '—' }}</span>
+              </div>
+              <div class="responsive-card__row responsive-card__full">
+                <span class="responsive-card__label">注册时间</span>
+                <span class="responsive-card__value">{{ row.createTime || '—' }}</span>
+              </div>
+            </template>
+          </ResponsiveTable>
         </div>
 
         <!-- 我的最近报销 - 员工
@@ -588,38 +617,6 @@
           </div>
         </div>
 
-        <!-- 待我审批 - 部门主管 -->
-        <!-- 设计：当左侧只有 2 块卡片时，main-col 末位子项会被 flex:1 拉伸到与右栏齐平，
-             "待我审批" 里两张表会被撑得很高；这里加 max-height + 滚动，保证舒适阅读节奏 -->
-        <div v-if="userStore.roleKey === 'DEPT_MANAGER'" class="section-card mt dept-pending-card">
-          <div class="section-title">
-            <span class="section-icon theme-amber"><el-icon><Clock /></el-icon></span>
-            <span>待我审批</span>
-            <el-badge v-if="(travelPendingList.length+expensePendingList.length)>0" :value="travelPendingList.length+expensePendingList.length" type="danger" style="margin-left:8px" />
-          </div>
-          <el-table :data="travelPendingList" style="width:100%;margin-bottom:16px">
-            <el-table-column prop="billNo" label="出差申请编号" min-width="170" />
-            <el-table-column prop="empName" label="申请人" min-width="100" />
-            <el-table-column label="金额" min-width="110" align="right">
-              <template #default="{ row }"><span class="money">¥{{ (row.totalAmount||0).toLocaleString() }}</span></template>
-            </el-table-column>
-            <el-table-column prop="submitTime" label="提交时间" min-width="160" />
-            <el-table-column label="操作" width="80" align="center">
-              <template #default><el-button type="primary" size="small" @click="router.push('/audit/travel')">审批</el-button></template>
-            </el-table-column>
-          </el-table>
-          <el-table :data="expensePendingList" style="width:100%">
-            <el-table-column prop="billNo" label="报销单编号" min-width="170" />
-            <el-table-column prop="empName" label="申请人" min-width="100" />
-            <el-table-column label="金额" min-width="110" align="right">
-              <template #default="{ row }"><span class="money">¥{{ (row.totalAmount||0).toLocaleString() }}</span></template>
-            </el-table-column>
-            <el-table-column prop="submitTime" label="提交时间" min-width="160" />
-            <el-table-column label="操作" width="80" align="center">
-              <template #default><el-button type="primary" size="small" @click="router.push('/audit/expense')">审批</el-button></template>
-            </el-table-column>
-          </el-table>
-        </div>
       </div>
 
       <!-- ─────────── 右侧边栏 ─────────── -->
@@ -821,14 +818,27 @@
     <AuditHistoryDialog v-model="auditHistoryVisible" />
     <el-dialog v-model="addEmployeeVisible" title="新增员工" width="600px">
       <el-form ref="employeeFormRef" :model="employeeForm" :rules="employeeRules" label-width="100px">
-        <el-form-item label="员工姓名" prop="empName"><el-input v-model="employeeForm.empName" placeholder="请输入员工姓名" /></el-form-item>
-        <el-form-item label="手机号" prop="phone"><el-input v-model="employeeForm.phone" placeholder="请输入手机号" /></el-form-item>
-        <el-form-item label="所属部门" prop="deptId"><el-select v-model="employeeForm.deptId" placeholder="请选择部门" style="width:100%"><el-option v-for="d in deptList" :key="d.id" :label="d.deptName" :value="d.id" /></el-select></el-form-item>
-        <el-form-item label="角色" prop="roleId"><el-select v-model="employeeForm.roleId" placeholder="请选择角色" style="width:100%"><el-option v-for="r in roleList" :key="r.id" :label="r.roleName" :value="r.id" /></el-select></el-form-item>
-        <el-form-item label="银行卡号" prop="bankCardNo"><el-input v-model="employeeForm.bankCardNo" placeholder="请输入银行卡号" /></el-form-item>
+        <!-- 部门主管：只读显示自己的部门；企业管理员：选择部门 -->
+        <el-form-item v-if="userStore.roleKey === 'DEPT_MANAGER'" label="所属部门">
+          <el-input :model-value="myDeptName" disabled />
+        </el-form-item>
+        <el-form-item v-else label="所属部门" prop="deptId">
+          <el-select v-model="employeeForm.deptId" placeholder="请选择部门" style="width:100%"><el-option v-for="d in deptList" :key="d.id" :label="d.deptName" :value="d.id" /></el-select>
+        </el-form-item>
+        <el-form-item label="员工姓名" prop="empName"><el-input v-model="employeeForm.empName" placeholder="请输入员工姓名" maxlength="20" /></el-form-item>
+        <el-form-item label="手机号" prop="phone"><el-input v-model="employeeForm.phone" placeholder="请输入手机号" maxlength="11" /></el-form-item>
+        <!-- 仅企业管理员可选角色；部门主管创建的员工默认为普通员工 -->
+        <el-form-item v-if="userStore.roleKey !== 'DEPT_MANAGER'" label="角色" prop="roleId">
+          <el-select v-model="employeeForm.roleId" placeholder="请选择角色" style="width:100%"><el-option v-for="r in roleList" :key="r.id" :label="r.roleName" :value="r.id" /></el-select>
+        </el-form-item>
+        <el-form-item label="银行卡号" prop="bankCardNo"><el-input v-model="employeeForm.bankCardNo" placeholder="请输入银行卡号" maxlength="19" /></el-form-item>
         <el-form-item label="开户银行" prop="bankName"><el-input v-model="employeeForm.bankName" placeholder="请输入开户银行" /></el-form-item>
-        <el-form-item label="初始密码" prop="password"><el-input v-model="employeeForm.password" type="password" placeholder="请输入初始密码" show-password /></el-form-item>
-        <el-form-item label="状态" prop="status"><el-radio-group v-model="employeeForm.status"><el-radio :label="1">在职</el-radio><el-radio :label="0">离职</el-radio></el-radio-group></el-form-item>
+        <el-alert
+          v-if="userStore.roleKey === 'DEPT_MANAGER'"
+          type="info" :closable="false" show-icon
+          title="新员工默认密码为 123456，角色为普通员工，首次登录后可自行修改"
+          style="margin-top: 4px" />
+        <el-form-item v-else label="初始密码" prop="password"><el-input v-model="employeeForm.password" type="password" placeholder="请输入初始密码" show-password /></el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="addEmployeeVisible=false">取消</el-button>
@@ -847,6 +857,87 @@
         <el-button @click="addTravelVisible=false">取消</el-button>
         <el-button @click="handleSaveTravelDraft" :loading="travelSaveLoading">保存草稿</el-button>
         <el-button type="primary" @click="handleSubmitTravel" :loading="travelSaveLoading">提交申请</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 新建报销单（员工快捷入口） -->
+    <el-dialog v-model="addBillVisible" title="新建报销单" width="720px" :close-on-click-modal="false">
+      <el-form ref="billFormRef" :model="billForm" :rules="billRules" label-width="100px">
+        <el-form-item label="关联出差单" prop="travelId">
+          <el-select v-model="billForm.travelId" placeholder="请选择出差单" style="width:100%">
+            <el-option v-for="t in travelOptions" :key="t.id" :label="t.label" :value="t.id" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="报销月份" prop="closeMonth">
+          <el-date-picker v-model="billForm.closeMonth" type="month" placeholder="选择月份（当月或前6个月内）" value-format="YYYY-MM" style="width:100%" :disabled-date="disabledCloseMonth" />
+        </el-form-item>
+        <el-form-item label="费用明细">
+          <el-table :data="billForm.items" border size="default" style="width:100%">
+            <el-table-column label="费用类型" width="180">
+              <template #default="{ $index }">
+                <el-select v-model="billForm.items[$index].costType" placeholder="请选择" style="width:100%">
+                  <el-option label="交通费" :value="1" />
+                  <el-option label="住宿费" :value="2" />
+                  <el-option label="餐饮费" :value="3" />
+                  <el-option label="出差补贴" :value="4" />
+                  <el-option label="业务招待费" :value="5" />
+                </el-select>
+              </template>
+            </el-table-column>
+            <el-table-column label="金额" width="180">
+              <template #default="{ $index }">
+                <el-input-number v-model="billForm.items[$index].amount" :min="0" :precision="2" size="default" style="width:100%" />
+              </template>
+            </el-table-column>
+            <el-table-column label="操作" width="80" align="center">
+              <template #default="{ $index }">
+                <el-button type="danger" link :disabled="billForm.items.length<=1" @click="removeBillItem($index)">删除</el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+          <div style="margin-top:8px"><el-button type="primary" link @click="addBillItem"><el-icon><Plus /></el-icon>新增明细</el-button></div>
+        </el-form-item>
+        <el-form-item label="合计金额">
+          <span class="money-strong">¥{{ billTotalAmount }}</span>
+        </el-form-item>
+        <el-form-item label="备注">
+          <el-input v-model="billForm.remark" type="textarea" :rows="2" placeholder="报销备注说明" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="addBillVisible=false">取消</el-button>
+        <el-button type="primary" :loading="billSaveLoading" @click="handleSubmitBill">提交申请</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 报销明细（员工收入汇总） -->
+    <el-dialog v-model="myIncomeVisible" title="报销明细" width="560px">
+      <div v-loading="myIncomeLoading">
+        <div class="income-cards" v-if="myIncomeData">
+          <div class="income-card">
+            <div class="income-card__label">本月到账</div>
+            <div class="income-card__value">¥{{ (myIncomeData.monthIncome||0).toLocaleString() }}</div>
+          </div>
+          <div class="income-card">
+            <div class="income-card__label">累计到账</div>
+            <div class="income-card__value">¥{{ (myIncomeData.totalIncome||0).toLocaleString() }}</div>
+          </div>
+          <div class="income-card">
+            <div class="income-card__label">到账笔数</div>
+            <div class="income-card__value">{{ myIncomeData.totalCount||0 }}</div>
+          </div>
+          <div class="income-card">
+            <div class="income-card__label">最近到账</div>
+            <div class="income-card__value income-card__value--sm">{{ formatDateTime(myIncomeData.lastIncomeTime) || '—' }}</div>
+          </div>
+        </div>
+        <div v-else-if="!myIncomeLoading" class="empty-mini">
+          <el-icon size="32" color="#dcdfe6"><Wallet /></el-icon>
+          <span>暂无到账记录</span>
+        </div>
+      </div>
+      <template #footer>
+        <el-button @click="myIncomeVisible=false">关闭</el-button>
       </template>
     </el-dialog>
     <el-dialog v-model="budgetDialogVisible" title="部门预算详情" width="480px">
@@ -925,8 +1016,9 @@ import { useUserStore } from '@/store/user'
 import { getStatusLabel, getStatusColor, formatDateTime } from '@/utils'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { getDepartmentList, getRoleList, addEmployee, getMyDeptBudget } from '@/api/enterprise'
-import { addTravel, submitTravel } from '@/api/expense'
-import { getLedgerList, getFinanceConfig, saveFinanceConfig } from '@/api/finance'
+import { addTravel, submitTravel, addAndSubmitExpenseBill, getTravelList, uploadInvoice } from '@/api/expense'
+import { getLedgerList, getFinanceConfig, saveFinanceConfig, getMyIncomeSummary } from '@/api/finance'
+import ResponsiveTable from '@/components/ResponsiveTable.vue'
 import dayjs from 'dayjs'
 import AuditHistoryDialog from '@/components/dialogs/AuditHistoryDialog.vue'
 import BaseChart from '@/components/BaseChart.vue'
@@ -1088,13 +1180,14 @@ const deptExpenseChartOption = computed(() => {
     legend: {
       data: ['预算', '已付款', '使用率'],
       top: 8,
-      right: 0,
+      right: 15,
       icon: 'roundRect',
       itemWidth: 10,
       itemHeight: 10,
-      textStyle: { color: '#6b7280', fontSize: 12 }
+      textStyle: { color: '#6b7280', fontSize: 12 },
+      itemGap: 16
     },
-    grid: { left: 50, right: 50, top: 40, bottom: 28, containLabel: true },
+    grid: { left: 50, right: 100, top: 40, bottom: 28, containLabel: true },
     xAxis: [{
       type: 'category',
       data: names,
@@ -1115,7 +1208,7 @@ const deptExpenseChartOption = computed(() => {
       },
       {
         type: 'value',
-        name: '使用率',
+        name: '',
         nameTextStyle: { color: '#9ca3af', fontSize: 11 },
         min: 0,
         max: 100,
@@ -1394,12 +1487,14 @@ const financeTrendOption = computed(() => {
       }
     },
     legend: {
+      // 显式声明 data，只显示 series 对应的图例项，避免 yAxis.name 被 ECharts 误识别为图例
       data: ['付款金额', '付款笔数'],
       top: 8,
       right: 0,
       icon: 'roundRect',
       itemWidth: 10,
       itemHeight: 10,
+      itemGap: 16,
       textStyle: { color: '#6b7280', fontSize: 12 }
     },
     grid: { left: 50, right: 50, top: 40, bottom: 28, containLabel: true },
@@ -1414,7 +1509,7 @@ const financeTrendOption = computed(() => {
     yAxis: [
       {
         type: 'value',
-        name: '金额',
+        // 不设 name，避免被 ECharts 当作图例项（yAxis.name 会被自动加入 legend）
         nameTextStyle: { color: '#9ca3af', fontSize: 11, padding: [0, 0, 0, -20] },
         axisLabel: {
           formatter: v => v >= 10000 ? v / 10000 + 'w' : v,
@@ -1426,7 +1521,7 @@ const financeTrendOption = computed(() => {
       },
       {
         type: 'value',
-        name: '笔数',
+        // 不设 name，避免被 ECharts 当作图例项（yAxis.name 会被自动加入 legend）
         nameTextStyle: { color: '#9ca3af', fontSize: 11 },
         axisLabel: { color: '#9ca3af', fontSize: 11 },
         splitLine: { show: false },
@@ -1482,8 +1577,6 @@ const financeTrendOption = computed(() => {
 })
 
 // 数据
-const travelPendingList = ref([])
-const expensePendingList = ref([])
 const myTodos = ref([])
 const approvalTodos = ref([])
 const financeTodos = ref([])
@@ -1552,14 +1645,21 @@ const employeeFormRef = ref(null)
 const employeeSaveLoading = ref(false)
 const deptList = ref([])
 const roleList = ref([])
+const myDeptName = ref('')
 const employeeForm = ref({empName:'',phone:'',deptId:null,roleId:null,bankCardNo:'',bankName:'',password:'',status:1})
-const employeeRules = {
-  empName:[{required:true,message:'请输入员工姓名',trigger:'blur'}],
-  phone:[{required:true,message:'请输入手机号',trigger:'blur'}],
-  deptId:[{required:true,message:'请选择部门',trigger:'change'}],
-  roleId:[{required:true,message:'请选择角色',trigger:'change'}],
-  password:[{required:true,message:'请输入初始密码',trigger:'blur'},{min:6,message:'密码至少6位',trigger:'blur'}]
-}
+const employeeRules = computed(() => {
+  const base = {
+    empName:[{required:true,message:'请输入员工姓名',trigger:'blur'}],
+    phone:[{required:true,message:'请输入手机号',trigger:'blur'},{pattern:/^1[3-9]\d{9}$/,message:'手机号格式不正确',trigger:'blur'}],
+  }
+  if (userStore.roleKey === 'DEPT_MANAGER') return base
+  return {
+    ...base,
+    deptId:[{required:true,message:'请选择部门',trigger:'change'}],
+    roleId:[{required:true,message:'请选择角色',trigger:'change'}],
+    password:[{required:true,message:'请输入初始密码',trigger:'blur'},{min:6,message:'密码至少6位',trigger:'blur'}]
+  }
+})
 const addTravelVisible = ref(false)
 const travelFormRef = ref(null)
 const travelSaveLoading = ref(false)
@@ -1582,8 +1682,15 @@ const handleViewBudget = async () => {
 }
 const openAddEmployee = async () => {
   Object.assign(employeeForm.value,{empName:'',phone:'',deptId:null,roleId:null,bankCardNo:'',bankName:'',password:'',status:1})
-  if (!deptList.value.length) try { const r=await getDepartmentList(); deptList.value=Array.isArray(r.data)?r.data:[] } catch {}
-  if (!roleList.value.length) try { const r=await getRoleList(); roleList.value=Array.isArray(r.data)?r.data:[] } catch {}
+  if (userStore.roleKey === 'DEPT_MANAGER') {
+    // 部门主管：加载部门列表只为显示自己的部门名，不需要角色列表
+    if (!deptList.value.length) try { const r=await getDepartmentList(); deptList.value=Array.isArray(r.data)?r.data:[] } catch {}
+    const d = deptList.value.find(x => x.id === userStore.deptId)
+    myDeptName.value = d?.deptName || '我的部门'
+  } else {
+    if (!deptList.value.length) try { const r=await getDepartmentList(); deptList.value=Array.isArray(r.data)?r.data:[] } catch {}
+    if (!roleList.value.length) try { const r=await getRoleList(); roleList.value=Array.isArray(r.data)?r.data:[] } catch {}
+  }
   addEmployeeVisible.value = true
 }
 const handleSaveEmployee = async () => {
@@ -1598,6 +1705,77 @@ const handleSaveTravelDraft = async () => {
 const handleSubmitTravel = async () => {
   try { await travelFormRef.value.validate(); travelSaveLoading.value=true; const r=await addTravel(travelForm.value); await submitTravel(r.data); ElMessage.success('提交成功'); addTravelVisible.value=false }
   catch(e){console.error(e)} finally {travelSaveLoading.value=false}
+}
+
+// ===== 新建报销单（员工快捷入口） =====
+const addBillVisible = ref(false)
+const billSaveLoading = ref(false)
+const billFormRef = ref(null)
+const billForm = ref({ travelId: null, closeMonth: '', remark: '', items: [{ costType: null, amount: 0 }] })
+const travelOptions = ref([])
+// 报销月份限制：当月 + 前 6 个月（不允许选未来月，也不允许选超过 6 个月的历史月份）
+const disabledCloseMonth = (time) => {
+  const now = new Date()
+  const minMonth = new Date(now.getFullYear(), now.getMonth() - 5, 1)
+  const maxMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0) // 当月最后一天
+  return time.getTime() < minMonth.getTime() || time.getTime() > maxMonth.getTime()
+}
+// 日期限制：不可选未来日期（出差的开始/结束日期）
+const disabledFutureDate = (time) => time.getTime() > Date.now()
+const billRules = {
+  travelId: [{ required: true, message: '请选择出差单', trigger: 'change' }],
+  closeMonth: [{ required: true, message: '请选择报销月份', trigger: 'change' }]
+}
+const billTotalAmount = computed(() => (billForm.value.items || []).reduce((s, it) => s + (Number(it.amount) || 0), 0).toFixed(2))
+const addBillItem = () => billForm.value.items.push({ costType: null, amount: 0 })
+const removeBillItem = (i) => { if (billForm.value.items.length > 1) billForm.value.items.splice(i, 1) }
+
+const loadTravelOptions = async () => {
+  try {
+    const res = await getTravelList({ page: 1, size: 200, status: 2 })
+    // 后端 PageResult 的 data 直接是数组（非 {records:[...]}），需兼容数组/对象两种结构
+    const list = Array.isArray(res?.data) ? res.data : (res?.data?.records || res?.data?.list || [])
+    travelOptions.value = list.map(t => ({ id: t.id, label: `${t.travelAddr || ''}（${t.travelStart || ''} ~ ${t.travelEnd || ''}）` }))
+  } catch (e) { console.error(e) }
+}
+
+const openAddBill = async () => {
+  // 报销月份默认取当月（YYYY-MM）
+  const now = new Date()
+  const defaultMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+  billForm.value = { travelId: null, closeMonth: defaultMonth, remark: '', items: [{ costType: null, amount: 0 }] }
+  addBillVisible.value = true
+  loadTravelOptions()
+}
+
+const handleSubmitBill = async () => {
+  try {
+    await billFormRef.value.validate()
+    if (billForm.value.items.some(it => !it.costType || !(it.amount > 0))) {
+      ElMessage.warning('请完善费用明细（费用类型 + 金额 > 0）')
+      return
+    }
+    billSaveLoading.value = true
+    await addAndSubmitExpenseBill(billForm.value)
+    ElMessage.success('提交成功')
+    addBillVisible.value = false
+  } catch (e) { console.error(e) }
+  finally { billSaveLoading.value = false }
+}
+
+// ===== 报销明细（员工收入汇总） =====
+const myIncomeVisible = ref(false)
+const myIncomeLoading = ref(false)
+const myIncomeData = ref(null)
+const openMyIncome = async () => {
+  myIncomeVisible.value = true
+  myIncomeLoading.value = true
+  myIncomeData.value = null
+  try {
+    const res = await getMyIncomeSummary()
+    myIncomeData.value = res?.data || res || null
+  } catch (e) { console.error(e) }
+  finally { myIncomeLoading.value = false }
 }
 
 const loading = ref(false)
@@ -1633,17 +1811,16 @@ const loadDashboardData = async () => {
     const data = res?.data || res
     if (data && isMounted) {
       Object.assign(stats.value, data)
-      if (data.recentBills) recentBills.value = data.recentBills
-      if (data.travelPendingList) travelPendingList.value = data.travelPendingList
-      if (data.expensePendingList) expensePendingList.value = data.expensePendingList
-      if (data.deptExpenseList) deptExpense.value = data.deptExpenseList
-      if (data.recentTenants) recentTenants.value = data.recentTenants
-      if (data.myTodos) myTodos.value = data.myTodos
-      if (data.approvalTodos) approvalTodos.value = data.approvalTodos
-      if (data.financeTodos) financeTodos.value = data.financeTodos
-      if (data.adminTodos) adminTodos.value = data.adminTodos
-      if (data.platformTodos) platformTodos.value = data.platformTodos
-      if (data.notifications) notifications.value = data.notifications
+      // 列表字段统一用 || [] 兜底：后端返回 null/undefined 时清空旧数据，避免驳回单重新提交后待办残留
+      recentBills.value = data.recentBills || []
+      deptExpense.value = data.deptExpenseList || []
+      recentTenants.value = data.recentTenants || []
+      myTodos.value = data.myTodos || []
+      approvalTodos.value = data.approvalTodos || []
+      financeTodos.value = data.financeTodos || []
+      adminTodos.value = data.adminTodos || []
+      platformTodos.value = data.platformTodos || []
+      notifications.value = data.notifications || []
       unreadCount.value = data.unreadCount || 0
     }
   } catch (e) { console.error('加载首页数据失败:', e) }
@@ -1654,7 +1831,7 @@ onMounted(() => loadDashboardData())
 onBeforeUnmount(() => { isMounted = false })
 
 const handleTodo = t => { if (t.link) router.push(t.link) }
-const handleApproval = () => router.push('/audit/travel')
+const handleApproval = t => { if (t?.link) router.push(t.link) }
 const handlePayment = () => router.push('/finance/payment')
 const handleFinanceTodo = t => { if (t.link) router.push(t.link) }
 const handleAdminTodo = t => { if (t.link) router.push(t.link) }
@@ -1750,6 +1927,8 @@ const saveFinanceConfigFn = async () => {
 </script>
 
 <style lang="scss" scoped>
+@use '@/styles/variables.scss' as *;
+
 // ── 主内容容器：撑满视口，让 .home-main 的 flex:1 生效 ──
 // 背景：极淡冷灰 + 顶部紫蓝光晕 + 微弱 dot grid，工程感与高级感并存
 .home-container {
@@ -1906,6 +2085,9 @@ const saveFinanceConfigFn = async () => {
   letter-spacing: -0.3px;
   line-height: 1.3;
   color: #fff;
+
+  @media (max-width: 767px) { font-size: 20px; line-height: 1.35; }
+  @media (max-width: 479px) { font-size: 18px; }
 }
 .hero-name {
   background: linear-gradient(135deg, #fff 0%, #c4b5fd 100%);
@@ -1921,38 +2103,6 @@ const saveFinanceConfigFn = async () => {
   font-weight: 400;
   letter-spacing: 0.2px;
 }
-// 右侧 glass stat 卡
-.hero-stats {
-  display: flex; align-items: center;
-  background: rgba(255,255,255,0.08);
-  border: 1px solid rgba(255,255,255,0.12);
-  backdrop-filter: blur(16px) saturate(180%);
-  -webkit-backdrop-filter: blur(16px) saturate(180%);
-  border-radius: 14px;
-  padding: 14px 22px;
-  gap: 18px;
-  flex-shrink: 0;
-  box-shadow: inset 0 1px 0 rgba(255,255,255,0.1);
-}
-.hero-stat { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.stat-num {
-  font-size: 22px; font-weight: 700;
-  color: #fff;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.5px;
-  background: linear-gradient(135deg, #fff 0%, #ddd6fe 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-  color: transparent;
-}
-.stat-label { font-size: 12px; color: rgba(255,255,255,0.65); font-weight: 500; }
-.hero-divider {
-  width: 1px; height: 32px;
-  background: linear-gradient(to bottom, transparent, rgba(255,255,255,0.2), transparent);
-  flex-shrink: 0;
-}
-
 // ── KPI 统计条 - 玻璃拟态 + 悬浮动效 ──
 // 设计思路：
 //   1. 整条作为一张大卡，内部 4 个 tile 共享容器
@@ -2170,9 +2320,6 @@ const saveFinanceConfigFn = async () => {
     border-color: rgba(91,107,245,0.1);
   }
 }
-// 部门经理"待我审批"：去掉 max-height 限制，
-// 内容超长时由整页滚动处理；内部 table 本身有 max-height 避免撑爆
-.dept-pending-card { overflow: hidden; }
 .section-title {
   display: flex; align-items: center; gap: 10px;
   font-size: 15px; font-weight: 600; color: #111827; margin-bottom: 18px;
@@ -2345,7 +2492,7 @@ const saveFinanceConfigFn = async () => {
   p { color: #c0c4cc; font-size: 13px; margin-top: 8px; }
 }
 .todo-item {
-  display: flex; justify-content: space-between; align-items: center;
+  display: flex; justify-content: space-between; align-items: flex-start;
   padding: 12px 8px; border-bottom: 1px solid #f3f4f6; border-radius: 8px;
   cursor: pointer; gap: 10px;
   transition: background 0.2s;
@@ -2356,14 +2503,15 @@ const saveFinanceConfigFn = async () => {
   &:hover .todo-title { color: #5b6bf5; }
 }
 .todo-item-left { display: flex; align-items: flex-start; gap: 10px; flex: 1; min-width: 0; }
+.todo-item-left > div:not(.todo-dot) { flex: 1; min-width: 0; }
 .todo-dot {
-  width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; margin-top: 5px;
+  width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; margin-top: 7px;
   box-shadow: 0 0 0 3px rgba(91,107,245,0.12);
   &.warn { background: #ef4444; box-shadow: 0 0 0 3px rgba(239,68,68,0.12); }
   &.info { background: #5b6bf5; box-shadow: 0 0 0 3px rgba(91,107,245,0.12); }
 }
-.todo-title { font-size: 13px; font-weight: 500; color: #111827; transition: color 0.2s; letter-spacing: 0.1px; }
-.todo-desc { font-size: 12px; color: #6b7280; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.todo-title { font-size: 14px; font-weight: 500; color: #111827; line-height: 1.4; letter-spacing: 0.1px; transition: color 0.2s; }
+.todo-desc { font-size: 12px; color: #6b7280; margin-top: 4px; line-height: 1.5; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 // ── 通知卡片（右栏内部双卡均分高度） ──
 // 与 todo-card 配对，flex:1 1 0 平分右栏高度，底部自动对齐左栏
@@ -2454,56 +2602,129 @@ const saveFinanceConfigFn = async () => {
   margin-top: 2px;
 }
 
-// —— 通知详情弹窗（宽度固定，简洁对话式）——
+// —— 通知详情弹窗（手机短信式：上半部分信息块，下半部分带左侧强调色的内容卡片）——
 .notice-dialog {
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: 0 20px 60px rgba(15, 12, 41, 0.18);
   .el-dialog__header { padding: 0; margin: 0; }
-  .el-dialog__body { padding: 20px 24px 0 24px; }
-  .el-dialog__footer { padding: 16px 24px 20px 24px; }
+  .el-dialog__body {
+    padding: 0 24px;
+    background: #fff;
+  }
+  .el-dialog__footer {
+    padding: 14px 24px 18px 24px;
+    background: #fff;
+    border-top: 1px solid #f3f4f6;
+  }
 }
+// 顶部信息条：标签 + 标题 + 关闭按钮；左侧带一根细色条按 type 区分公告/提醒/通知
 .notice-dialog-header {
   display: flex; align-items: center; gap: 10px;
   padding: 18px 24px 14px 24px;
-  border-bottom: 1px solid #f9fafb;
+  border-bottom: 1px solid #f3f4f6;
+  position: relative;
+  background: linear-gradient(180deg, #fafbff 0%, #ffffff 100%);
+  &::before {
+    content: '';
+    position: absolute;
+    left: 0; top: 0; bottom: 0;
+    width: 4px;
+    background: linear-gradient(180deg, $brand-primary 0%, #7e8bf9 100%);
+    border-radius: 0 2px 2px 0;
+  }
 }
 .notice-dialog-title {
-  font-size: 15px; font-weight: 600; color: #303133;
+  font-size: 15px; font-weight: 600; color: #111827;
   flex: 1; min-width: 0;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  letter-spacing: 0.2px;
 }
+// 右上角关闭按钮：圆形灰色，hover 变红，更直观
 .notice-dialog-close {
   border: none; background: transparent;
-  width: 28px; height: 28px; border-radius: 6px;
+  width: 30px; height: 30px; border-radius: 50%;
   cursor: pointer;
   display: flex; align-items: center; justify-content: center;
   color: #6b7280;
+  flex-shrink: 0;
   transition: all 0.2s;
-  &:hover { background: #f9fafb; color: #303133; }
+  &:hover { background: #fee2e2; color: #ef4444; transform: rotate(90deg); }
   .el-icon { font-size: 16px; }
 }
 .notice-dialog-body {
-  padding: 16px 0 4px 0;
+  padding: 18px 0 6px 0;
 }
 .notice-dialog-time {
-  display: flex; align-items: center; gap: 6px;
-  color: #6b7280; font-size: 12px; margin-bottom: 14px;
-  .el-icon { font-size: 14px; }
+  display: inline-flex; align-items: center; gap: 6px;
+  color: #6b7280; font-size: 12px;
+  margin-bottom: 14px;
+  padding: 4px 10px;
+  background: #f3f4f6;
+  border-radius: 999px;
+  .el-icon { font-size: 13px; }
 }
+// 正文区：柔和卡片 + 左侧主色色条 + 内容支持换行 / 链接
 .notice-dialog-content {
   font-size: 14px;
-  color: #303133;
-  line-height: 1.7;
-  white-space: pre-wrap;       // 保留后端的 \n 换行（如关账公告的多行正文）
+  color: #1f2937;
+  line-height: 1.75;
+  white-space: pre-wrap;
   word-break: break-word;
-  background: #f9fafc;
-  padding: 14px 16px;
-  border-radius: 8px;
-  border-left: 3px solid #5b6bf5;
+  background: linear-gradient(180deg, #f8f9ff 0%, #f5f6ff 100%);
+  padding: 16px 18px;
+  border-radius: 10px;
+  border-left: 3px solid $brand-primary;
+  box-shadow: 0 1px 2px rgba(15, 12, 41, 0.04) inset;
+  max-height: 360px;
+  overflow-y: auto;
+  &::-webkit-scrollbar { width: 4px; }
+  &::-webkit-scrollbar-thumb { background: #d1d5db; border-radius: 2px; }
 }
 .notice-dialog-footer {
   display: flex; justify-content: space-between; align-items: center;
+  gap: 8px;
+  .el-button {
+    padding: 8px 16px;
+    font-size: 13px;
+    border-radius: 8px;
+  }
 }
 .notice-dialog-index {
   font-size: 13px; color: #6b7280;
+  font-variant-numeric: tabular-nums;
+  background: #f3f4f6;
+  padding: 4px 10px;
+  border-radius: 999px;
+}
+
+// ── 报销明细弹窗 ──
+.income-cards {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 14px;
+
+  @media (max-width: 479px) { grid-template-columns: 1fr; gap: 10px; }
+}
+.income-card {
+  padding: 18px 16px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, rgba(91,107,245,0.06), rgba(124,58,237,0.04));
+  border: 1px solid rgba(91,107,245,0.1);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.income-card__label {
+  font-size: 12px; color: #6b7280;
+}
+.income-card__value {
+  font-size: 22px; font-weight: 600; color: #5b6bf5;
+  font-family: 'SF Mono', Menlo, Consolas, monospace;
+}
+.income-card__value--sm {
+  font-size: 14px; font-weight: 500; color: #374151;
+  font-family: inherit;
 }
 
 // ── 流水列表 ──
@@ -2595,6 +2816,7 @@ const saveFinanceConfigFn = async () => {
 
 // ── 通用样式 ──
 .money { color: #ef4444; font-weight: 600; }
+.money-strong { color: #5b6bf5; font-weight: 700; font-size: 18px; font-family: 'SF Mono', Menlo, Consolas, monospace; }
 
 // ── 预算详情弹窗 ──
 .budget-detail { padding: 10px 0; }
@@ -2607,9 +2829,12 @@ const saveFinanceConfigFn = async () => {
 .card-info { flex: 1; display: flex; justify-content: space-between; align-items: center; .card-label { font-size: 13px; color: #4b5563; } .card-value { font-weight: 600; font-size: 14px; color: #303133; &.total { color: #667eea; } &.surplus { color: #10b981; } &.negative { color: #ef4444; } } }
 
 // ── 响应式：小屏幕时右栏移到底部，不阻断主流程 ──
+// 重要：sidebar-col 必须保持 column 方向，让 todo-card / notice-card
+// 通过 flex: 1 1 0 共享父级高度（= 与左栏 max 等高），这样 .notice-list
+// 内部的 flex:1 才能撑开滚动区。改成 row 方向会导致 flex 高度计算失败。
 @media (max-width: 1100px) {
-  .home-main { grid-template-columns: 1fr; align-items: start; }
-  .sidebar-col { width: 100%; align-self: auto; }
+  .home-main { flex-direction: column; align-items: stretch; }
+  .sidebar-col { width: 100%; min-height: 0; }
   .finance-hero-charts { grid-template-columns: 1fr; }
   .dept-budget-layout { grid-template-columns: 1fr; }
 }
@@ -2670,5 +2895,136 @@ const saveFinanceConfigFn = async () => {
   margin-left: 12px;
   font-size: 12px;
   color: #6b7280;
+}
+
+// ═══════════════════════════════════════════════════════════
+//  Dashboard 全局响应式
+//  断点：992 (平板) / 768 (手机) / 480 (超小屏)
+//  策略：KPI 4→2 列，hero 紧凑化，section-card padding 收缩，
+//        流水/通知 400px 固定高度改为自适应
+// ═══════════════════════════════════════════════════════════
+
+// ── 平板（< 992px） ──
+@media (max-width: 991px) {
+  .hero-section { margin: 12px 12px 0; padding: 22px 22px; border-radius: 14px; }
+  .kpi-strip { margin: 12px 12px 0; padding: 6px; gap: 6px; }
+  .finance-hero-charts { grid-template-columns: 1fr; }
+  .section-card { padding: 18px 20px; }
+  .quick-grid { gap: 10px; }
+
+  // 平板时 sidebar 切到 column 后，todo / notice 卡需要最小高度，
+  // 否则 .notice-list 内部 flex:1 会塌成 0
+  .todo-card, .notice-card { min-height: 220px; }
+}
+
+// ── 移动端（< 768px） ──
+@media (max-width: 767px) {
+  // 装饰层全部隐藏
+  .hero-orb, .hero-grid, .hero-noise, .hero-deco { display: none !important; }
+
+  .home-container { padding: 0; }
+
+  // ── Hero 区：紧凑、padding 小 ──
+  .hero-section {
+    margin: 10px 10px 0;
+    padding: 18px 16px;
+    border-radius: 12px;
+    min-height: auto;
+  }
+  .hero-content { padding: 0; gap: 12px; flex-direction: column; align-items: flex-start; }
+  .hero-title { font-size: 20px; }
+  .hero-subtitle { font-size: 13px; }
+  .hero-tag { font-size: 11px; padding: 4px 10px; }
+
+  // ── KPI：2 列网格 + 数字字号缩小 ──
+  .kpi-strip {
+    margin: 10px 10px 0;
+    padding: 8px;
+    gap: 8px;
+    border-radius: 12px;
+    flex-wrap: wrap;
+  }
+  .kpi-tile {
+    flex: 1 1 calc(50% - 4px);   // 2 列
+    padding: 12px 12px;
+    gap: 10px;
+    min-width: 0;
+  }
+  .kpi-divider { display: none; }
+  .kpi-icon { width: 36px; height: 36px; }
+  .kpi-icon .el-icon { font-size: 18px; }
+  .kpi-num { font-size: 17px; }
+  .kpi-label { font-size: 11px; }
+
+  // ── Section card：padding 收缩、margin 减小 ──
+  .section-card { padding: 14px 14px; border-radius: 12px; }
+  .section-title { font-size: 14px; margin-bottom: 12px; }
+  .section-icon { width: 30px; height: 30px; }
+  .section-icon .el-icon { font-size: 16px; }
+
+  // ── 财务图表：padding 减小、图表高度自适应 ──
+  .finance-hero-charts { padding: 10px 10px 0; gap: 10px; }
+  .finance-chart-card { padding: 14px 16px; border-radius: 12px; }
+  .chart-card-header { flex-direction: column; align-items: flex-start; gap: 6px; margin-bottom: 12px; padding-bottom: 10px; }
+  .chart-card-title { font-size: 14px; }
+  .chart-card-meta { font-size: 12px; flex-wrap: wrap; }
+
+  // ── 快捷入口：3 列 → 2 列 (避免 5 个按钮时太挤) ──
+  .quick-grid { grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  .quick-btn { min-height: 90px; padding: 16px 8px 14px; }
+  .quick-icon { width: 40px; height: 40px; }
+  .quick-icon .el-icon { font-size: 20px; }
+  .quick-btn span { font-size: 12.5px; }
+
+  // ── 部门预算布局：图表 + 信息全部纵向 ──
+  .dept-budget-layout { grid-template-columns: 1fr; gap: 14px; }
+  .dept-chart { min-height: 200px; }
+  .info-row { padding: 8px 12px; }
+  .info-lbl { font-size: 12px; }
+  .info-val { font-size: 14px; }
+
+  // ── 流水列表：固定 400px 改为自适应，避免移动端占用太多空间 ──
+  .ledger-list { height: auto; max-height: 320px; }
+  .recent-bills-card { height: auto; }
+  .bills-list { max-height: 280px; }
+
+  // ── 待办 / 通知卡片：固定高度 + 内部滚动 ──
+  // 防止通知过多时把页面拉得超长；max-height 保证内容可滚动
+  .sidebar-col { width: 100%; gap: 10px; }
+  .todo-card, .notice-card {
+    min-height: 220px;
+    max-height: 340px;          // 限制上限，避免无限增长
+    flex: 0 0 auto;             // 不再强行均分高度
+    overflow: hidden;
+  }
+  .notice-list, .todo-list {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;           // 内容超出时卡片内滚动
+  }
+
+  // ── 弹窗内的 summary 条：换行显示 ──
+  .detail-summary { flex-wrap: wrap; gap: 10px 14px; padding: 12px 14px; }
+  .summary-divider { display: none; }
+  .summary-item { padding: 0; flex: 1 1 calc(50% - 7px); }
+  .summary-value { font-size: 16px; }
+}
+
+// ── 超小屏（< 480px） ──
+@media (max-width: 479px) {
+  .hero-section { margin: 8px 8px 0; padding: 14px 12px; }
+  .hero-title { font-size: 18px; }
+  .kpi-strip { margin: 8px 8px 0; }
+  .section-card { padding: 12px 12px; }
+  .todo-card, .notice-card { min-height: 200px; max-height: 300px; }
+
+  // 弹窗 footer 按钮纵向
+  .dialog-footer { flex-direction: column; gap: 8px; }
+  .dialog-footer .el-button { width: 100%; }
+
+  // 通知弹窗 header
+  .notice-dialog-header { padding: 14px 16px 10px; }
+  .notice-dialog-body { padding: 14px 0 4px; }
+  .notice-dialog-content { padding: 12px 14px; font-size: 13.5px; }
 }
 </style>

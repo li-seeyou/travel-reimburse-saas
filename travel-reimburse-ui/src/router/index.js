@@ -16,7 +16,7 @@ export const asyncRoutes = [
     path: '/',
     component: Layout,
     redirect: '/home',
-    meta: { title: '首页', icon: 'HomeFilled', requiresAuth: true },
+    meta: { title: '首页', icon: 'HomeFilled', requiresAuth: true, singleMenu: true },
     children: [
       {
         path: '/home',

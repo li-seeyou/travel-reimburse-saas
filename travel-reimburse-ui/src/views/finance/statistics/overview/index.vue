@@ -153,7 +153,7 @@ const renderCharts = () => {
       tooltip: { trigger: 'item', formatter: '{b}: ¥{c} ({d}%)' },
       legend: { bottom: 0 },
       series: [{ type: 'pie', radius: ['40%', '70%'], data: paymentMethod.value.map(i => ({ name: i.name, value: Number(i.value) })) }]
-    })
+    }, { notMerge: true })  // notMerge: true 避免重影
   }
 }
 

@@ -23,7 +23,8 @@
         </div>
       </div>
 
-      <el-table :data="list" v-loading="loading" @row-click="handleDrilldown" style="width: 100%">
+      <ResponsiveTable :data="list" :loading="loading" @card-click="handleDrilldown">
+        <template #columns>
         <el-table-column type="index" label="#" width="60" align="center">
           <template #default="{ $index }">
             <span class="rank-num" :class="['rank-1', 'rank-2', 'rank-3'][$index] || 'rank-other'">{{ $index + 1 }}</span>
@@ -59,7 +60,51 @@
             <span v-else class="text-muted">正常</span>
           </template>
         </el-table-column>
-      </el-table>
+        </template>
+
+        <template #card-header="{ row, index }">
+          <div style="display: flex; align-items: center; gap: 8px; min-width: 0;">
+            <span class="rank-num" :class="['rank-1', 'rank-2', 'rank-3'][index] || 'rank-other'">{{ index + 1 }}</span>
+            <div style="display: flex; flex-direction: column; gap: 2px; min-width: 0;">
+              <span class="cell-with-icon" style="min-width: 0;">
+                <el-icon><User /></el-icon>
+                <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ row.empName }}</span>
+              </span>
+              <span class="cell-with-icon" style="font-size: 12px; color: var(--gray-500);">
+                <el-icon><OfficeBuilding /></el-icon>{{ row.deptName }}
+              </span>
+            </div>
+          </div>
+          <span v-if="row.alertFlag === 'HIGH_AMOUNT'" class="status-tag status-rejected">
+            <span class="status-dot" />高额
+          </span>
+          <span v-else-if="row.alertFlag === 'HIGH_FREQ'" class="status-tag status-processing">
+            <span class="status-dot" />频次
+          </span>
+        </template>
+
+        <template #card-body="{ row }">
+          <div class="responsive-card__row">
+            <span class="responsive-card__label">本月笔数</span>
+            <span class="responsive-card__value link-text">{{ row.monthCount }}</span>
+          </div>
+          <div class="responsive-card__row">
+            <span class="responsive-card__label">本月金额</span>
+            <span class="responsive-card__value money">¥{{ formatNumber(row.monthAmount) }}</span>
+          </div>
+          <div class="responsive-card__row responsive-card__full" v-if="row.alertFlag">
+            <span class="responsive-card__label">预警</span>
+            <span class="responsive-card__value">
+              <span v-if="row.alertFlag === 'HIGH_AMOUNT'" class="status-tag status-rejected">
+                <span class="status-dot" />高额预警 ≥ ¥10,000
+              </span>
+              <span v-else-if="row.alertFlag === 'HIGH_FREQ'" class="status-tag status-processing">
+                <span class="status-dot" />频次预警 ≥ 10 笔
+              </span>
+            </span>
+          </div>
+        </template>
+      </ResponsiveTable>
       <el-empty v-if="list.length === 0 && !loading" description="暂无统计数据" />
       <div class="table-hint">
         <el-icon><InfoFilled /></el-icon>
@@ -97,6 +142,7 @@ import { ref, onMounted, watch } from 'vue'
 import { Medal, User, OfficeBuilding, InfoFilled } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { getPersonRanking, getPersonDrilldown } from '@/api/statistics'
+import ResponsiveTable from '@/components/ResponsiveTable.vue'
 
 const month = ref(new Date().toISOString().slice(0, 7))
 const loading = ref(false)

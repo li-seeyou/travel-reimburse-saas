@@ -254,4 +254,26 @@ onBeforeUnmount(() => { isMounted = false })
   width: 6px; height: 6px; border-radius: 50%;
   background: currentColor; margin-right: 6px; flex-shrink: 0;
 }
+
+.page-container {
+  @media (max-width: 767px) { padding: 0 !important; }
+}
+.detail-header {
+  @media (max-width: 767px) {
+    flex-direction: column; align-items: stretch; gap: 12px; padding: 16px 16px !important;
+    .detail-header__actions { justify-content: flex-end; flex-wrap: wrap; }
+  }
+}
+:deep(.el-descriptions) {
+  @media (max-width: 991px) { .el-descriptions__label, .el-descriptions__content { padding: 10px 12px; } }
+  @media (max-width: 767px) {
+    .el-descriptions__label { width: 35% !important; min-width: 100px; }
+  }
+}
+:deep(.el-timeline) {
+  @media (max-width: 767px) {
+    .el-timeline-item__node { left: 8px !important; }
+    .el-timeline-item__wrapper { padding-left: 24px !important; }
+  }
+}
 </style>

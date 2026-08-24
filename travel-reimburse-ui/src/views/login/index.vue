@@ -759,4 +759,30 @@ const handleLogin = async () => {
   // 移动端输入框加深一点背景
   .field-input { background: rgba(255,255,255,0.1); }
 }
+
+// 超小屏（手机竖屏）
+@media (max-width: 479px) {
+  .login-container { padding: 16px; }
+  .login-card {
+    padding: 24px 22px !important;
+    max-width: 100%;
+  }
+  .login-title { font-size: 22px !important; }
+  .login-subtitle { font-size: 13px !important; margin-bottom: 22px !important; }
+  .field-label { font-size: 12.5px; margin-bottom: 6px; }
+  .field-input { font-size: 14px; height: 42px; }
+  .login-btn {
+    height: 46px !important;
+    font-size: 15px !important;
+    margin-top: 22px !important;
+  }
+  .login-options { flex-direction: column; gap: 10px; align-items: stretch; }
+  .captcha-btn {
+    padding: 0 10px !important;
+    font-size: 12px !important;
+  }
+  .login-footer { font-size: 11px; margin-top: 22px; }
+  .lang-switch { top: 12px; right: 12px; }
+  .logo-badge { width: 48px !important; height: 48px !important; }
+}
 </style>

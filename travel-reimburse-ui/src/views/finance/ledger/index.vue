@@ -44,32 +44,34 @@
         <el-form-item label="月份">
           <el-date-picker v-model="form.month" type="month" placeholder="全部月份" value-format="YYYY-MM" style="width: 160px" />
         </el-form-item>
-        <el-form-item label="方向">
-          <el-select v-model="form.direction" placeholder="全部" clearable style="width: 110px;">
-            <el-option label="收入" :value="1" />
-            <el-option label="支出" :value="2" />
-          </el-select>
-        </el-form-item>
         <el-form-item>
-          <el-button type="primary" @click="loadData"><el-icon><Search /></el-icon><span>查询</span></el-button>
+          <el-button type="primary" @click="onSearch"><el-icon><Search /></el-icon><span>查询</span></el-button>
           <el-button @click="reset"><el-icon><RefreshLeft /></el-icon><span>重置</span></el-button>
         </el-form-item>
       </el-form>
     </div>
 
-    <!-- 汇总行 -->
+    <!-- 汇总行（去掉"收入合计"，贴合报销系统语义） -->
     <div class="summary-bar">
-      <div class="summary-item">
-        <span class="summary-item__label">收入合计</span>
-        <span class="summary-item__value text-success">¥{{ Number(summary.income || 0).toLocaleString() }}</span>
+      <div class="metric-card metric-card--expense">
+        <div class="metric-card__icon">
+          <el-icon><TopRight /></el-icon>
+        </div>
+        <div class="metric-card__body">
+          <div class="metric-card__label">报销支出合计</div>
+          <div class="metric-card__value">¥{{ Number(summary.expense || 0).toLocaleString() }}</div>
+          <div class="metric-card__sub">本月/本筛选条件下企业卡所有报销付款汇总</div>
+        </div>
       </div>
-      <div class="summary-item">
-        <span class="summary-item__label">支出合计</span>
-        <span class="summary-item__value text-danger">¥{{ Number(summary.expense || 0).toLocaleString() }}</span>
-      </div>
-      <div class="summary-item">
-        <span class="summary-item__label">流水笔数</span>
-        <span class="summary-item__value">{{ tableData.length }} 笔</span>
+      <div class="metric-card metric-card--count">
+        <div class="metric-card__icon">
+          <el-icon><Document /></el-icon>
+        </div>
+        <div class="metric-card__body">
+          <div class="metric-card__label">流水笔数</div>
+          <div class="metric-card__value">{{ tableData.length }} <span class="metric-card__unit">笔</span></div>
+          <div class="metric-card__sub">当前查询条件下的所有明细记录数</div>
+        </div>
       </div>
     </div>
 
@@ -77,22 +79,15 @@
       <div class="table-toolbar">
         <div class="table-toolbar__title">流水明细</div>
       </div>
-      <el-table :data="tableData" v-loading="loading" show-summary :summary-method="summaryMethod" style="width: 100%">
+      <ResponsiveTable :data="pagedTableData" :loading="loading" style="width: 100%">
+        <template #columns>
         <el-table-column prop="happenedTime" label="发生时间" width="160">
           <template #default="{ row }">{{ formatDateTime(row.happenedTime, 'YYYY-MM-DD HH:mm') }}</template>
         </el-table-column>
         <el-table-column prop="cardName" label="企业银行卡" min-width="200" />
-        <el-table-column prop="cardNoSnapshot" label="卡号" width="180">
+        <el-table-column prop="cardNoSnapshot" label="卡号" width="140">
           <template #default="{ row }">
             <span class="mono">{{ row.cardNoSnapshot }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column prop="direction" label="方向" width="80" align="center">
-          <template #default="{ row }">
-            <span class="status-tag" :class="row.direction === 1 ? 'status-approved' : 'status-rejected'">
-              <span class="status-dot" />
-              {{ row.direction === 1 ? '收入' : '支出' }}
-            </span>
           </template>
         </el-table-column>
         <el-table-column prop="amount" label="金额" width="160" align="right">
@@ -103,25 +98,76 @@
           </template>
         </el-table-column>
         <el-table-column prop="empName" label="关联员工" width="120" />
-        <el-table-column prop="empCardNoSnapshot" label="员工卡号" width="180">
+        <el-table-column prop="empCardNoSnapshot" label="员工卡号" width="140">
           <template #default="{ row }">
             <span class="mono">{{ row.empCardNoSnapshot }}</span>
           </template>
         </el-table-column>
         <el-table-column prop="bizNo" label="业务单号" width="200" show-overflow-tooltip />
         <el-table-column prop="remark" label="备注" min-width="200" show-overflow-tooltip />
-      </el-table>
+        </template>
+
+        <template #card-header="{ row }">
+          <span class="link-text">{{ formatDateTime(row.happenedTime, 'YYYY-MM-DD HH:mm') }}</span>
+          <span :class="row.direction === 1 ? 'status-tag status-approved' : 'status-tag status-cancelled'">
+            <span class="status-dot" />
+            {{ row.direction === 1 ? '收入' : '支出' }}
+          </span>
+        </template>
+
+        <template #card-body="{ row }">
+          <div class="responsive-card__row responsive-card__full">
+            <span class="responsive-card__label">金额</span>
+            <span class="responsive-card__value" :class="row.direction === 1 ? 'amount-positive' : 'amount-negative'">
+              {{ row.direction === 1 ? '+' : '-' }}¥{{ Number(row.amount || 0).toLocaleString() }}
+            </span>
+          </div>
+          <div class="responsive-card__row responsive-card__full">
+            <span class="responsive-card__label">企业银行卡</span>
+            <span class="responsive-card__value">{{ row.cardName || '—' }}</span>
+          </div>
+          <div class="responsive-card__row">
+            <span class="responsive-card__label">卡号</span>
+            <span class="responsive-card__value mono">{{ row.cardNoSnapshot || '—' }}</span>
+          </div>
+          <div class="responsive-card__row">
+            <span class="responsive-card__label">关联员工</span>
+            <span class="responsive-card__value">{{ row.empName || '—' }}</span>
+          </div>
+          <div class="responsive-card__row">
+            <span class="responsive-card__label">员工卡号</span>
+            <span class="responsive-card__value mono">{{ row.empCardNoSnapshot || '—' }}</span>
+          </div>
+          <div class="responsive-card__row">
+            <span class="responsive-card__label">业务单号</span>
+            <span class="responsive-card__value">{{ row.bizNo || '—' }}</span>
+          </div>
+          <div class="responsive-card__row responsive-card__full">
+            <span class="responsive-card__label">备注</span>
+            <span class="responsive-card__value">{{ row.remark || '—' }}</span>
+          </div>
+        </template>
+
+        <template #card-actions="{ row }" />
+      </ResponsiveTable>
+
+      <div class="table-pagination">
+        <el-pagination v-model:current-page="pagination.page" v-model:page-size="pagination.size"
+          :total="pagination.total" :page-sizes="[10, 20, 50, 100]"
+          layout="total, sizes, prev, pager, next, jumper" />
+      </div>
     </div>
   </div>
 </template>
 
 <script setup>
-  import { ref, reactive, onMounted, onBeforeUnmount } from 'vue'
+  import { ref, reactive, computed, watch, onMounted, onBeforeUnmount } from 'vue'
   import { useRoute } from 'vue-router'
   import { ElMessage } from 'element-plus'
-  import { Tickets, Search, Refresh, RefreshLeft, CreditCard, User } from '@element-plus/icons-vue'
+  import { Tickets, Search, Refresh, RefreshLeft, CreditCard, User, TopRight, Document } from '@element-plus/icons-vue'
   import { getLedgerList, getReconciliationDashboard } from '@/api/finance'
   import { formatDateTime } from '@/utils'
+import ResponsiveTable from '@/components/ResponsiveTable.vue'
 
   const route = useRoute()
   const loading = ref(false)
@@ -133,7 +179,28 @@
   const currentEmpName = ref('')
   const summary = ref({ income: 0, expense: 0 })
 
-  const form = reactive({ cardId: null, empId: null, month: '', direction: null })
+  // 分页（前端切片：一次性查询全量，前端按 size 切页，避免后端分页元数据缺失的问题）
+  const pagination = reactive({ page: 1, size: 10, total: 0 })
+  const pagedTableData = computed(() => {
+    const start = (pagination.page - 1) * pagination.size
+    return tableData.value.slice(start, start + pagination.size)
+  })
+
+  // 数据总量变小（筛选后）时，若当前页已不存在，自动回退到最后一页
+  watch(() => pagination.total, (newTotal) => {
+    if (!newTotal) {
+      pagination.page = 1
+      return
+    }
+    const maxPage = Math.max(1, Math.ceil(newTotal / pagination.size))
+    if (pagination.page > maxPage) pagination.page = maxPage
+  })
+
+  const form = reactive({ cardId: null, empId: null, month: '' })
+
+  const resetPage = () => { pagination.page = 1 }
+
+  const onSearch = () => { resetPage(); loadData() }
 
   const loadDashboard = async () => {
     try {
@@ -149,11 +216,13 @@
     try {
       const params = { ...form }
       if (!params.month) delete params.month
-      if (!params.direction && params.direction !== 0) delete params.direction
-      const res = await getLedgerList({ ...params, page: 1, size: 200 })
+      // 一次性拉全量（最多 1000 条），前端切片分页
+      const res = await getLedgerList({ ...params, page: 1, size: 1000 })
       const data = Array.isArray(res.data) ? res.data : (Array.isArray(res) ? res : [])
       if (isMounted) {
         tableData.value = data
+        pagination.total = data.length
+        // 报销支出合计 / 流水笔数：基于完整数据汇总，不受当前页影响
         summary.value = {
           income: data.filter(r => r.direction === 1).reduce((s, r) => s + Number(r.amount || 0), 0),
           expense: data.filter(r => r.direction === 2).reduce((s, r) => s + Number(r.amount || 0), 0)
@@ -163,26 +232,21 @@
     finally { if (isMounted) loading.value = false }
   }
 
-  const reset = () => {
-    Object.assign(form, { cardId: null, empId: null, month: '', direction: null })
-    currentCardName.value = ''; currentEmpName.value = ''
-    loadData()
-  }
+const reset = () => {
+  Object.assign(form, { cardId: null, empId: null, month: '' })
+  currentCardName.value = ''; currentEmpName.value = ''
+  resetPage()
+  loadData()
+}
 
-  const clearFilter = () => {
-    Object.assign(form, { cardId: null, empId: null, month: '', direction: null })
-    currentCardName.value = ''; currentEmpName.value = ''
-    loadData()
-  }
+const clearFilter = () => {
+  Object.assign(form, { cardId: null, empId: null, month: '' })
+  currentCardName.value = ''; currentEmpName.value = ''
+  resetPage()
+  loadData()
+}
 
-  const summaryMethod = ({ columns, data }) => {
-    const incomes = data.filter(r => r.direction === 1).reduce((s, r) => s + Number(r.amount || 0), 0)
-    const expenses = data.filter(r => r.direction === 2).reduce((s, r) => s + Number(r.amount || 0), 0)
-    return ['', '', '', '', '',
-      `收入合计: ¥${incomes.toLocaleString()}   支出合计: ¥${expenses.toLocaleString()}   共 ${data.length} 笔`, '', '', '']
-  }
-
-  onMounted(async () => {
+onMounted(async () => {
     await loadDashboard()
     // 支持从其他页面跳转带 query 参数过来
     if (route.query.cardId) {
@@ -227,32 +291,98 @@
 }
 
 .summary-bar {
-  background: #fff;
-  padding: 16px 24px;
-  border-radius: $radius-md;
-  margin-bottom: 18px;
-  box-shadow: $shadow-card;
-  display: flex;
-  gap: 48px;
-}
-.summary-item {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.summary-item__label {
-  font-size: 12px;
-  color: $gray-500;
-}
-.summary-item__value {
-  font-size: 18px;
-  font-weight: 600;
-  color: $gray-900;
-  font-variant-numeric: tabular-nums;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 16px;
+  margin-bottom: 20px;
 }
 
-.text-success { color: $brand-success !important; }
-.text-danger  { color: $brand-danger !important; }
+// ===== 指标卡（metric-card） =====
+.metric-card {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  background: #fff;
+  border-radius: $radius-md;
+  padding: 20px 24px;
+  box-shadow: $shadow-card;
+  border: 1px solid rgba(0, 0, 0, 0.04);
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+
+  &:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 24px rgba(91, 107, 245, 0.12);
+  }
+}
+
+.metric-card__icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+  flex-shrink: 0;
+}
+
+.metric-card__body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.metric-card__label {
+  font-size: 13px;
+  color: $gray-500;
+  font-weight: 500;
+  letter-spacing: 0.3px;
+}
+
+.metric-card__value {
+  font-size: 26px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  color: $gray-900;
+}
+
+.metric-card__unit {
+  font-size: 14px;
+  font-weight: 500;
+  color: $gray-500;
+  margin-left: 4px;
+}
+
+.metric-card__sub {
+  font-size: 12px;
+  color: $gray-500;
+  margin-top: 2px;
+}
+
+// 报销支出卡片（主色）
+.metric-card--expense {
+  .metric-card__icon {
+    background: linear-gradient(135deg, rgba(245, 108, 108, 0.12), rgba(245, 108, 108, 0.04));
+    color: $brand-danger;
+  }
+  .metric-card__value {
+    color: $brand-danger;
+  }
+}
+
+// 流水笔数卡片（中性色）
+.metric-card--count {
+  .metric-card__icon {
+    background: linear-gradient(135deg, rgba(91, 107, 245, 0.12), rgba(91, 107, 245, 0.04));
+    color: $brand-primary;
+  }
+  .metric-card__value {
+    color: $brand-primary;
+  }
+}
 
 // 等宽数字 / 卡号
 .mono {
@@ -272,4 +402,13 @@
   margin-right: 6px;
   flex-shrink: 0;
 }
+
+.page-header {
+  @media (max-width: 767px) {
+    flex-direction: column; align-items: stretch; gap: 12px; padding: 16px 16px;
+    .page-header__actions { justify-content: flex-end; flex-wrap: wrap; }
+  }
+}
+
+.link-text { color: $gray-900; font-weight: 600; font-size: 13px; font-family: 'SF Mono', Menlo, Consolas, monospace; }
 </style>

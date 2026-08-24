@@ -88,30 +88,40 @@
       </div>
     </div>
 
-    <el-dialog v-model="dialogVisible" :title="dialogTitle" width="700px" @close="handleDialogClose">
-      <el-form ref="formRef" :model="form" :rules="rules" label-width="100px">
-        <el-form-item label="出差地点" prop="travelAddr">
-          <el-input v-model="form.travelAddr" placeholder="请输入出差地点" />
-        </el-form-item>
-        <el-row :gutter="20">
-          <el-col :span="12">
-            <el-form-item label="开始日期" prop="travelStart">
-              <el-date-picker v-model="form.travelStart" type="date" placeholder="选择开始日期" value-format="YYYY-MM-DD" style="width: 100%" />
+    <el-dialog v-model="dialogVisible" :title="dialogTitle" width="560px" class="form-dialog" @close="handleDialogClose">
+      <div class="dialog-form-wrapper">
+        <el-form ref="formRef" :model="form" :rules="rules" label-width="88px" label-position="right">
+          <div class="form-section">
+            <div class="form-section__label">行程信息</div>
+            <el-form-item label="出差地点" prop="travelAddr">
+              <el-input v-model="form.travelAddr" placeholder="请输入出差地点（例如：上海）" maxlength="50" show-word-limit />
             </el-form-item>
-          </el-col>
-          <el-col :span="12">
-            <el-form-item label="结束日期" prop="travelEnd">
-              <el-date-picker v-model="form.travelEnd" type="date" placeholder="选择结束日期" value-format="YYYY-MM-DD" style="width: 100%" />
+            <el-row :gutter="16">
+              <el-col :span="12">
+                <el-form-item label="开始日期" prop="travelStart">
+                  <el-date-picker v-model="form.travelStart" type="date" placeholder="选择开始日期（不可选未来）" value-format="YYYY-MM-DD" style="width: 100%" :disabled-date="disabledFutureDate" />
+                </el-form-item>
+              </el-col>
+              <el-col :span="12">
+                <el-form-item label="结束日期" prop="travelEnd">
+                  <el-date-picker v-model="form.travelEnd" type="date" placeholder="选择结束日期（不可选未来）" value-format="YYYY-MM-DD" style="width: 100%" :disabled-date="disabledFutureDate" />
+                </el-form-item>
+              </el-col>
+            </el-row>
+          </div>
+
+          <div class="form-section">
+            <div class="form-section__label">申请说明</div>
+            <el-form-item label="出差事由" prop="travelReason">
+              <el-input v-model="form.travelReason" type="textarea" :rows="3" placeholder="请简要说明本次出差的目的与背景" maxlength="200" show-word-limit />
             </el-form-item>
-          </el-col>
-        </el-row>
-        <el-form-item label="出差事由" prop="travelReason">
-          <el-input v-model="form.travelReason" type="textarea" :rows="3" placeholder="请输入出差事由" />
-        </el-form-item>
-        <el-form-item label="预估费用" prop="estimateAmount">
-          <el-input-number v-model="form.estimateAmount" :min="0" :precision="2" :step="100" />
-        </el-form-item>
-      </el-form>
+            <el-form-item label="预估费用" prop="estimateAmount">
+              <el-input-number v-model="form.estimateAmount" :min="0" :precision="2" :step="100" controls-position="right" />
+              <span class="form-item-hint">单位：元</span>
+            </el-form-item>
+          </div>
+        </el-form>
+      </div>
       <template #footer>
         <div class="dialog-footer">
           <el-button @click="dialogVisible = false">取消</el-button>
@@ -166,6 +176,9 @@ const pagination = reactive({ page: 1, size: 10, total: 0 })
 const viewData = ref({})
 
 const form = reactive({ id: null, travelAddr: '', travelStart: '', travelEnd: '', travelReason: '', estimateAmount: 0 })
+
+// 日期限制：不可选未来日期（出差的开始/结束日期）
+const disabledFutureDate = (time) => time.getTime() > Date.now()
 
 const rules = {
   travelAddr: [{ required: true, message: '请输入出差地点', trigger: 'blur' }],
@@ -284,4 +297,83 @@ onBeforeUnmount(() => { isMounted = false })
 
 .dialog-footer { display: flex; justify-content: flex-end; gap: 12px; }
 .money { color: $brand-danger; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+// 弹窗内表单样式
+.dialog-form-wrapper {
+  :deep(.el-form-item) {
+    margin-bottom: 20px;
+  }
+  :deep(.el-form-item__label) {
+    color: $gray-700;
+    font-weight: 500;
+    padding-bottom: 8px !important;
+  }
+  :deep(.el-form-item__content) {
+    line-height: 36px;
+    font-size: 14px;
+  }
+  :deep(.el-row) {
+    margin-left: -8px !important;
+    margin-right: -8px !important;
+    .el-col {
+      padding-left: 8px !important;
+      padding-right: 8px !important;
+    }
+  }
+}
+
+// ── 弹出表单分区（行程信息 / 申请说明） ──
+// 用细线分割区块，让多个字段的对话框也能清晰分组
+.form-section {
+  & + .form-section {
+    margin-top: 24px;
+    padding-top: 20px;
+    border-top: 1px dashed $gray-200;
+  }
+  &__label {
+    display: flex;
+    align-items: center;
+    font-size: 13px;
+    font-weight: 600;
+    color: $gray-700;
+    margin-bottom: 16px;
+    &::before {
+      content: '';
+      display: inline-block;
+      width: 3px;
+      height: 14px;
+      border-radius: 2px;
+      background: linear-gradient(180deg, $brand-primary, $brand-primary-2);
+      margin-right: 8px;
+    }
+  }
+}
+
+// 字段后面的灰色提示语
+.form-item-hint {
+  margin-left: 12px;
+  color: $gray-500;
+  font-size: 12px;
+}
+
+// 让对话框本体更宽一些的留白
+:deep(.form-dialog) {
+  .el-dialog__header {
+    padding: 18px 24px;
+    margin: 0;
+    border-bottom: 1px solid $gray-100;
+  }
+  .el-dialog__title {
+    font-size: 16px;
+    font-weight: 600;
+    color: $gray-900;
+  }
+  .el-dialog__body {
+    padding: 24px 24px 8px;
+  }
+  .el-dialog__footer {
+    padding: 12px 24px 18px;
+    border-top: 1px solid $gray-100;
+  }
+}
 </style>

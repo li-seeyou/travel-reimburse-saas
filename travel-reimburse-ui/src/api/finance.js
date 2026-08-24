@@ -36,11 +36,12 @@ export function submitToBank(id, cardId) {
   })
 }
 
-// 付款重试
-export function retryPayment(id) {
+// 付款重试（必须传入 cardId）
+export function retryPayment(id, cardId) {
   return request({
     url: `/finance-settle-service/payment/${id}/retry`,
-    method: 'put'
+    method: 'put',
+    params: { cardId }
   })
 }
 
@@ -97,6 +98,33 @@ export function exportEmployeeReport(params) {
     method: 'get',
     params,
     responseType: 'blob'
+  })
+}
+
+// 报表预览：部门费用（基于预算列表，统计已使用/使用率）
+export function getDeptReportPreview(params) {
+  return request({
+    url: '/finance-settle-service/budget/list',
+    method: 'get',
+    params
+  })
+}
+
+// 报表预览：发票台账（基于 expense-core 的发票列表，财务视图：查全租户，按月可选）
+export function getInvoiceReportPreview(params) {
+  return request({
+    url: '/expense-core-service/invoice/finance-view/list',
+    method: 'get',
+    params
+  })
+}
+
+// 报表预览：员工报销台账（基于 expense-core 的报销单列表，财务视图：查全租户，按月可选）
+export function getEmployeeReportPreview(params) {
+  return request({
+    url: '/expense-core-service/bill/finance-view/list',
+    method: 'get',
+    params
   })
 }
 

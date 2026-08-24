@@ -92,7 +92,8 @@
 
         <el-collapse-transition>
           <div v-show="expandedSet.has(group.deptId)" class="dept-card-body">
-            <el-table :data="group.employees" size="small" style="width: 100%">
+            <ResponsiveTable :data="group.employees" size="small" style="width: 100%">
+              <template #columns>
               <el-table-column prop="empName" label="员工姓名" min-width="100" />
               <el-table-column prop="phone" label="手机号" min-width="130" />
               <el-table-column prop="deptManagerName" label="部门主管" min-width="100">
@@ -139,7 +140,52 @@
                   <el-button type="danger" link @click="handleDelete(row)">删除</el-button>
                 </template>
               </el-table-column>
-            </el-table>
+              </template>
+
+              <template #card-header="{ row }">
+                <span class="link-text">{{ row.empName || '—' }}</span>
+                <span class="status-tag" :class="row.status === 1 ? 'status-approved' : 'status-cancelled'">
+                  <span class="status-dot" />
+                  {{ row.status === 1 ? '在职' : '离职' }}
+                </span>
+              </template>
+
+              <template #card-body="{ row }">
+                <div class="responsive-card__row">
+                  <span class="responsive-card__label">手机号</span>
+                  <span class="responsive-card__value">{{ row.phone || '—' }}</span>
+                </div>
+                <div class="responsive-card__row">
+                  <span class="responsive-card__label">角色</span>
+                  <span class="responsive-card__value">{{ row.roleName || roleMap[row.roleKey] || row.roleKey || '—' }}</span>
+                </div>
+                <div class="responsive-card__row">
+                  <span class="responsive-card__label">部门主管</span>
+                  <span class="responsive-card__value">{{ row.deptManagerName || '—' }}</span>
+                </div>
+                <div class="responsive-card__row">
+                  <span class="responsive-card__label">开户银行</span>
+                  <span class="responsive-card__value">{{ row.bankName || '—' }}</span>
+                </div>
+                <div class="responsive-card__row responsive-card__full">
+                  <span class="responsive-card__label">银行卡号</span>
+                  <span class="responsive-card__value bank-serial">{{ row.bankCardNo || '—' }}</span>
+                </div>
+                <div class="responsive-card__row">
+                  <span class="responsive-card__label">创建时间</span>
+                  <span class="responsive-card__value">{{ formatDateTime(row.createTime, 'YYYY-MM-DD HH:mm') }}</span>
+                </div>
+              </template>
+
+              <template #card-actions="{ row }">
+                <el-button type="primary" size="small" link @click="handleEdit(row)">编辑</el-button>
+                <el-button type="warning" size="small" link @click="handleResetPwd(row)">重置密码</el-button>
+                <el-button :type="row.status === 1 ? 'info' : 'success'" size="small" link @click="handleToggleStatus(row)">
+                  {{ row.status === 1 ? '设为离职' : '设为在职' }}
+                </el-button>
+                <el-button type="danger" size="small" link @click="handleDelete(row)">删除</el-button>
+              </template>
+            </ResponsiveTable>
           </div>
         </el-collapse-transition>
       </div>
@@ -208,6 +254,7 @@ import {
   resetEmployeePassword, toggleEmployeeStatus, getDepartmentList, getRoleList
 } from '@/api/enterprise'
 import { formatDateTime } from '@/utils'
+import ResponsiveTable from '@/components/ResponsiveTable.vue'
 
 const loading = ref(false)
 const submitLoading = ref(false)
@@ -445,4 +492,11 @@ onBeforeUnmount(() => { isMounted = false })
 }
 
 .empty-wrap { background: #fff; border-radius: $radius-md; padding: 60px 0; box-shadow: $shadow-card; }
+
+.page-header {
+  @media (max-width: 767px) {
+    flex-direction: column; align-items: stretch; gap: 12px; padding: 16px 16px;
+    .page-header__actions { justify-content: flex-end; flex-wrap: wrap; }
+  }
+}
 </style>

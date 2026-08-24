@@ -18,11 +18,6 @@
       </div>
     </div>
 
-    <div class="bank-tip">
-      <el-icon><View /></el-icon>
-      <span>您正在以<strong>企业管理员</strong>身份查看本企业全部付款记录（仅供查阅）</span>
-    </div>
-
     <!-- 汇总条 -->
     <div class="summary-bar">
       <div class="summary-item">
@@ -94,7 +89,8 @@
         </div>
       </div>
 
-      <el-table :data="tableData" v-loading="loading" style="width: 100%">
+      <ResponsiveTable :data="tableData" :loading="loading">
+        <template #columns>
         <el-table-column prop="paymentNo" label="付款单号" min-width="180">
           <template #default="{ row }"><span class="link-text">{{ row.paymentNo }}</span></template>
         </el-table-column>
@@ -139,7 +135,43 @@
             <span v-else class="text-muted">—</span>
           </template>
         </el-table-column>
-      </el-table>
+        </template>
+
+        <template #card-header="{ row }">
+          <span class="link-text">{{ row.paymentNo }}</span>
+          <span class="status-tag" :class="payStatusClass(row.payStatus)">
+            <span class="status-dot" />
+            {{ statusLabel(row.payStatus) }}
+          </span>
+        </template>
+
+        <template #card-body="{ row }">
+          <div class="responsive-card__row">
+            <span class="responsive-card__label">付款金额</span>
+            <span class="responsive-card__value money">¥{{ row.payAmount?.toLocaleString() || '0.00' }}</span>
+          </div>
+          <div class="responsive-card__row">
+            <span class="responsive-card__label">收款人</span>
+            <span class="responsive-card__value">{{ row.payeeName || '—' }}</span>
+          </div>
+          <div class="responsive-card__row">
+            <span class="responsive-card__label">付款人</span>
+            <span class="responsive-card__value">{{ row.financeEmpName || '—' }}</span>
+          </div>
+          <div class="responsive-card__row">
+            <span class="responsive-card__label">报销单</span>
+            <span class="responsive-card__value">{{ row.billNo || '—' }}</span>
+          </div>
+          <div class="responsive-card__row responsive-card__full">
+            <span class="responsive-card__label">付款卡号</span>
+            <span class="responsive-card__value">{{ row.cardNoSnapshot || '—' }}</span>
+          </div>
+          <div class="responsive-card__row responsive-card__full">
+            <span class="responsive-card__label">付款时间</span>
+            <span class="responsive-card__value">{{ row.payTime ? formatDateTime(row.payTime, 'YYYY-MM-DD HH:mm') : '—' }}</span>
+          </div>
+        </template>
+      </ResponsiveTable>
 
       <div class="table-pagination">
         <el-pagination v-model:current-page="pagination.page" v-model:page-size="pagination.size"
@@ -156,6 +188,7 @@ import { useRouter } from 'vue-router'
 import { View, Search, Refresh, RefreshLeft, CreditCard, List, CircleCheck, CircleClose, Loading } from '@element-plus/icons-vue'
 import { getEnterprisePaymentPage } from '@/api/enterprise'
 import { formatDateTime } from '@/utils'
+import ResponsiveTable from '@/components/ResponsiveTable.vue'
 
 const router = useRouter()
 const loading = ref(false)
@@ -222,18 +255,6 @@ onBeforeUnmount(() => { isMounted = false })
 
 .page-container { padding: 0; }
 
-.bank-tip {
-  background: linear-gradient(135deg, rgba(91, 107, 245, 0.06) 0%, rgba(124, 58, 237, 0.06) 100%);
-  border: 1px solid rgba(91, 107, 245, 0.2);
-  border-radius: $radius-md;
-  padding: 12px 18px;
-  margin-bottom: 18px;
-  display: flex; align-items: center; gap: 8px;
-  font-size: 13px; color: $gray-700;
-  .el-icon { color: $brand-primary; }
-  strong { font-weight: 600; color: $brand-primary-2; }
-}
-
 .summary-bar {
   background: #fff;
   border-radius: $radius-md;
@@ -270,4 +291,20 @@ onBeforeUnmount(() => { isMounted = false })
 }
 .text-muted { color: $gray-400; }
 .table-tip { font-size: 12px; color: $gray-500; }
+
+.page-header {
+  @media (max-width: 767px) {
+    flex-direction: column; align-items: stretch; gap: 12px; padding: 16px 16px;
+    .page-header__actions { justify-content: flex-end; }
+  }
+}
+.summary-bar {
+  @media (max-width: 767px) {
+    gap: 14px; padding: 14px 16px;
+    .summary-divider { display: none; }
+    .summary-item { flex: 1 1 calc(50% - 14px); min-width: 130px; }
+    .summary-icon { width: 34px; height: 34px; font-size: 16px; }
+    .summary-value { font-size: 17px; }
+  }
+}
 </style>

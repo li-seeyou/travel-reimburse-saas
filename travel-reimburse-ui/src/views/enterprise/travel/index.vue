@@ -18,11 +18,6 @@
       </div>
     </div>
 
-    <div class="bank-tip">
-      <el-icon><View /></el-icon>
-      <span>您正在以<strong>企业管理员</strong>身份查看，仅供查阅，不可修改或审批</span>
-    </div>
-
     <!-- 搜索区 -->
     <div class="search-form">
       <el-form :inline="true" :model="searchForm">
@@ -56,7 +51,8 @@
         </div>
       </div>
 
-      <el-table :data="tableData" v-loading="loading" style="width: 100%">
+      <ResponsiveTable :data="tableData" :loading="loading">
+        <template #columns>
         <el-table-column prop="id" label="单号" min-width="80" />
         <el-table-column prop="empName" label="申请人" min-width="100" />
         <el-table-column prop="deptName" label="部门" min-width="120" show-overflow-tooltip>
@@ -103,7 +99,50 @@
             <el-button type="primary" link @click="handleView(row)">查看</el-button>
           </template>
         </el-table-column>
-      </el-table>
+        </template>
+
+        <template #card-header="{ row }">
+          <span>#{{ row.id }}</span>
+          <span class="status-tag" :class="travelStatusClass(row.status)">
+            <span class="status-dot" />
+            {{ statusLabel(row.status) }}
+          </span>
+        </template>
+
+        <template #card-body="{ row }">
+          <div class="responsive-card__row">
+            <span class="responsive-card__label">申请人</span>
+            <span class="responsive-card__value">{{ row.empName || '—' }}</span>
+          </div>
+          <div class="responsive-card__row">
+            <span class="responsive-card__label">部门</span>
+            <span class="responsive-card__value">{{ row.deptName || '—' }}</span>
+          </div>
+          <div class="responsive-card__row">
+            <span class="responsive-card__label">出差地点</span>
+            <span class="responsive-card__value">{{ row.travelAddr || '—' }}</span>
+          </div>
+          <div class="responsive-card__row">
+            <span class="responsive-card__label">出差时间</span>
+            <span class="responsive-card__value" v-if="row.travelStart && row.travelEnd">
+              {{ formatRange(row.travelStart, row.travelEnd) }} · {{ computeDays(row) }}天
+            </span>
+            <span class="responsive-card__value" v-else>—</span>
+          </div>
+          <div class="responsive-card__row">
+            <span class="responsive-card__label">预估费用</span>
+            <span class="responsive-card__value money">¥{{ row.estimateAmount?.toLocaleString() || '0.00' }}</span>
+          </div>
+          <div class="responsive-card__row">
+            <span class="responsive-card__label">提交时间</span>
+            <span class="responsive-card__value">{{ formatDateTime(row.createTime, 'YYYY-MM-DD HH:mm') }}</span>
+          </div>
+        </template>
+
+        <template #card-actions="{ row }">
+          <el-button type="primary" size="small" @click="handleView(row)">查看</el-button>
+        </template>
+      </ResponsiveTable>
 
       <div class="table-pagination">
         <el-pagination v-model:current-page="pagination.page" v-model:page-size="pagination.size"
@@ -120,6 +159,7 @@ import { useRouter } from 'vue-router'
 import { View, Search, Refresh, RefreshLeft, Position, OfficeBuilding, Calendar } from '@element-plus/icons-vue'
 import { getEnterpriseTravelPage } from '@/api/enterprise'
 import { formatDateTime } from '@/utils'
+import ResponsiveTable from '@/components/ResponsiveTable.vue'
 
 const router = useRouter()
 const loading = ref(false)
@@ -190,17 +230,6 @@ onBeforeUnmount(() => { isMounted = false })
 
 .page-container { padding: 0; }
 
-.bank-tip {
-  background: linear-gradient(135deg, rgba(91, 107, 245, 0.06) 0%, rgba(124, 58, 237, 0.06) 100%);
-  border: 1px solid rgba(91, 107, 245, 0.2);
-  border-radius: $radius-md;
-  padding: 12px 18px;
-  margin-bottom: 18px;
-  display: flex; align-items: center; gap: 8px;
-  font-size: 13px; color: $gray-700;
-  .el-icon { color: $brand-primary; }
-  strong { font-weight: 600; color: $brand-primary-2; }
-}
 
 .dept-cell { display: flex; align-items: center; gap: 6px; }
 .dept-cell-icon {
@@ -222,4 +251,11 @@ onBeforeUnmount(() => { isMounted = false })
   }
 }
 .text-muted { color: $gray-400; }
+
+.page-header {
+  @media (max-width: 767px) {
+    flex-direction: column; align-items: stretch; gap: 12px; padding: 16px 16px;
+    .page-header__actions { justify-content: flex-end; }
+  }
+}
 </style>

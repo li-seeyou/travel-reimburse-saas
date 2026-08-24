@@ -157,14 +157,18 @@ const previewUrl = ref('')
 
 const statusOptions = [
   { value: 0, label: '待提交' },
-  { value: 1, label: '一级审批中' },
-  { value: 2, label: '二级审批中' },
+  { value: 1, label: '审批中' },
   { value: 3, label: '待付款' },
   { value: 4, label: '已驳回' },
   { value: 5, label: '已作废' },
   { value: 6, label: '已付款' }
 ]
-const statusLabel = (s) => statusOptions.find(o => o.value === Number(s))?.label || '-'
+const statusLabel = (s) => {
+  const n = Number(s)
+  // 后端真实 status=1 或 2 都展示为"审批中"
+  if (n === 1 || n === 2) return '审批中'
+  return statusOptions.find(o => o.value === n)?.label || '-'
+}
 const billStatusClass = (status) => {
   const s = Number(status)
   if (s === 0) return 'status-pending'
@@ -335,5 +339,32 @@ onBeforeUnmount(() => { isMounted = false })
 .invoice-preview {
   text-align: center;
   background: $gray-50; padding: 16px; border-radius: $radius-sm;
+}
+
+.page-container {
+  @media (max-width: 767px) { padding: 0 !important; }
+}
+
+.info-descriptions {
+  @media (max-width: 991px) { :deep(.el-descriptions__label), :deep(.el-descriptions__content) { padding: 10px 12px; } }
+  @media (max-width: 767px) {
+    :deep(.el-descriptions__label) { width: 35% !important; min-width: 100px; }
+  }
+}
+
+// 详情页 header
+.detail-header {
+  @media (max-width: 767px) {
+    flex-direction: column; align-items: stretch; gap: 12px; padding: 16px 16px !important;
+    .detail-header__actions { justify-content: flex-end; flex-wrap: wrap; }
+  }
+}
+
+// timeline 节点缩进
+:deep(.el-timeline) {
+  @media (max-width: 767px) {
+    .el-timeline-item__node { left: 8px !important; }
+    .el-timeline-item__wrapper { padding-left: 24px !important; }
+  }
 }
 </style>

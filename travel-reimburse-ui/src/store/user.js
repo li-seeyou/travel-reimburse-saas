@@ -16,7 +16,9 @@ export const useUserStore = defineStore('user', {
     tenantId: (state) => state.userInfo?.tenantId ?? null,
     tenantName: (state) => state.userInfo?.tenantName || '',
     userName: (state) => state.userInfo?.empName || '',
-    userId: (state) => state.userInfo?.empId ?? null
+    userId: (state) => state.userInfo?.empId ?? null,
+    // 兼容历史调用：userStore.deptId 直接读 userInfo.deptId
+    deptId: (state) => state.userInfo?.deptId ?? null
   },
 
   actions: {

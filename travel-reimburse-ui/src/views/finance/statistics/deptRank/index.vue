@@ -23,7 +23,8 @@
         </div>
       </div>
 
-      <el-table :data="list" v-loading="loading" @row-click="handleDrilldown" style="width: 100%">
+      <ResponsiveTable :data="list" :loading="loading" @card-click="handleDrilldown">
+        <template #columns>
         <el-table-column type="index" label="#" width="60" align="center">
           <template #default="{ $index }">
             <span class="rank-num" :class="['rank-1', 'rank-2', 'rank-3'][$index] || 'rank-other'">{{ $index + 1 }}</span>
@@ -65,7 +66,44 @@
             <span v-else class="text-muted">—</span>
           </template>
         </el-table-column>
-      </el-table>
+        </template>
+
+        <template #card-header="{ row, index }">
+          <div style="display: flex; align-items: center; gap: 8px; min-width: 0;">
+            <span class="rank-num" :class="['rank-1', 'rank-2', 'rank-3'][index] || 'rank-other'">{{ index + 1 }}</span>
+            <div class="cell-with-icon" style="min-width: 0;">
+              <el-icon><OfficeBuilding /></el-icon>
+              <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ row.deptName }}</span>
+            </div>
+          </div>
+          <span v-if="row.warning" class="status-tag status-rejected">
+            <span class="status-dot" />预算告急
+          </span>
+        </template>
+
+        <template #card-body="{ row }">
+          <div class="responsive-card__row">
+            <span class="responsive-card__label">本月报销金额</span>
+            <span class="responsive-card__value money">¥{{ formatNumber(row.monthAmount) }}</span>
+          </div>
+          <div class="responsive-card__row">
+            <span class="responsive-card__label">本年累计</span>
+            <span class="responsive-card__value money-soft">¥{{ formatNumber(row.yearAmount) }}</span>
+          </div>
+          <div class="responsive-card__row responsive-card__full" v-if="row.budgetUsageRate !== null && row.budgetUsageRate !== undefined">
+            <span class="responsive-card__label">预算占比</span>
+            <span class="responsive-card__value" style="display: flex; align-items: center; gap: 10px;">
+              <el-progress style="flex: 1;" :percentage="Math.min(Number(row.budgetUsageRate), 100).toFixed(1)"
+                :status="row.warning ? 'exception' : (Number(row.budgetUsageRate) > 60 ? 'warning' : 'success')" />
+              <span class="usage-pct">{{ Number(row.budgetUsageRate).toFixed(1) }}%</span>
+            </span>
+          </div>
+          <div class="responsive-card__row" v-else>
+            <span class="responsive-card__label">预算占比</span>
+            <span class="responsive-card__value text-muted">未设预算</span>
+          </div>
+        </template>
+      </ResponsiveTable>
       <el-empty v-if="list.length === 0 && !loading" description="暂无统计数据" />
       <div class="table-hint">
         <el-icon><InfoFilled /></el-icon>
@@ -105,6 +143,7 @@ import { ref, onMounted, watch } from 'vue'
 import { Trophy, OfficeBuilding, InfoFilled } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { getDeptRanking, getDeptDrilldown } from '@/api/statistics'
+import ResponsiveTable from '@/components/ResponsiveTable.vue'
 
 const month = ref(new Date().toISOString().slice(0, 7))
 const loading = ref(false)

@@ -45,7 +45,8 @@
           <span class="list-meta">共 {{ tableData.length }} 张</span>
         </div>
       </div>
-      <el-table :data="tableData" v-loading="loading" style="width: 100%">
+      <ResponsiveTable :data="tableData" :loading="loading" style="width: 100%">
+        <template #columns>
         <el-table-column prop="cardNo" label="卡号" min-width="200">
           <template #default="{ row }">
             <span class="mono">{{ row.cardNoMasked }}</span>
@@ -81,7 +82,48 @@
             <el-button type="danger" link size="small" @click="remove(row)">删除</el-button>
           </template>
         </el-table-column>
-      </el-table>
+        </template>
+
+        <template #card-header="{ row }">
+          <span class="link-text">{{ row.cardName }}</span>
+          <span class="status-tag" :class="row.status === 1 ? 'status-approved' : 'status-cancelled'">
+            <span class="status-dot" />
+            {{ row.status === 1 ? '启用' : '停用' }}
+          </span>
+        </template>
+
+        <template #card-body="{ row }">
+          <div class="responsive-card__row responsive-card__full">
+            <span class="responsive-card__label">卡号</span>
+            <span class="responsive-card__value mono">{{ row.cardNoMasked }}</span>
+          </div>
+          <div class="responsive-card__row">
+            <span class="responsive-card__label">银行</span>
+            <span class="responsive-card__value">{{ row.bankName }}</span>
+          </div>
+          <div class="responsive-card__row responsive-card__full">
+            <span class="responsive-card__label">持卡主体</span>
+            <span class="responsive-card__value">{{ row.accountHolder }}</span>
+          </div>
+          <div class="responsive-card__row">
+            <span class="responsive-card__label">当前余额</span>
+            <span class="responsive-card__value money">¥{{ Number(row.balance || 0).toLocaleString() }}</span>
+          </div>
+          <div class="responsive-card__row">
+            <span class="responsive-card__label">创建时间</span>
+            <span class="responsive-card__value">{{ formatDateTime(row.createTime, 'YYYY-MM-DD HH:mm') }}</span>
+          </div>
+          <div class="responsive-card__row responsive-card__full">
+            <span class="responsive-card__label">备注</span>
+            <span class="responsive-card__value">{{ row.remark || '—' }}</span>
+          </div>
+        </template>
+
+        <template #card-actions="{ row }">
+          <el-button type="primary" size="small" link @click="openDialog(row)">编辑</el-button>
+          <el-button type="danger" size="small" link @click="remove(row)">删除</el-button>
+        </template>
+      </ResponsiveTable>
     </div>
 
     <!-- 新增/编辑弹窗 -->
@@ -125,6 +167,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { CreditCard, Search, Refresh, RefreshLeft, Plus } from '@element-plus/icons-vue'
 import { getBankCardPage, createBankCard, updateBankCard, deleteBankCard } from '@/api/finance'
 import { formatDateTime } from '@/utils'
+import ResponsiveTable from '@/components/ResponsiveTable.vue'
 
 const loading = ref(false)
 const saving = ref(false)

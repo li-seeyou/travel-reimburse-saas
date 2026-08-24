@@ -21,11 +21,6 @@
       </div>
     </div>
 
-    <div class="bank-tip">
-      <el-icon><InfoFilled /></el-icon>
-      <span>权限采用树形结构，<strong>按钮权限</strong>需挂在对应的菜单节点下，标识格式建议 <code>module:resource:action</code></span>
-    </div>
-
     <!-- 表格卡片 -->
     <div class="table-container">
       <div class="table-toolbar">
@@ -35,7 +30,8 @@
         </div>
       </div>
 
-      <el-table :data="tableData" row-key="id" default-expand-all v-loading="loading" style="width: 100%">
+      <ResponsiveTable :data="tableData" :loading="loading" row-key="id" default-expand-all>
+        <template #columns>
         <el-table-column prop="permName" label="权限名称" min-width="220">
           <template #default="{ row }">
             <div class="perm-cell" :style="{ paddingLeft: (row._depth || 0) * 18 + 'px' }">
@@ -70,7 +66,42 @@
             <el-button type="danger" link @click="handleDelete(row)">删除</el-button>
           </template>
         </el-table-column>
-      </el-table>
+        </template>
+
+        <template #card-header="{ row }">
+          <div class="perm-cell" :style="{ paddingLeft: (row._depth || 0) * 12 + 'px' }">
+            <div class="perm-icon" :class="row.type === 1 ? 'icon-menu' : 'icon-btn'">
+              <el-icon><Menu v-if="row.type === 1" /><CirclePlus v-else /></el-icon>
+            </div>
+            <span class="perm-name">{{ row.permName }}</span>
+          </div>
+          <span class="status-tag" :class="row.type === 1 ? 'status-processing' : 'status-approved'">
+            <span class="status-dot" />
+            {{ row.type === 1 ? '菜单' : '按钮' }}
+          </span>
+        </template>
+
+        <template #card-body="{ row }">
+          <div class="responsive-card__row responsive-card__full">
+            <span class="responsive-card__label">权限标识</span>
+            <span class="responsive-card__value link-text">{{ row.permKey }}</span>
+          </div>
+          <div class="responsive-card__row">
+            <span class="responsive-card__label">排序</span>
+            <span class="responsive-card__value sort-num">{{ row.sort }}</span>
+          </div>
+          <div class="responsive-card__row">
+            <span class="responsive-card__label">创建时间</span>
+            <span class="responsive-card__value">{{ formatDateTime(row.createTime, 'YYYY-MM-DD HH:mm') }}</span>
+          </div>
+        </template>
+
+        <template #card-actions="{ row }">
+          <el-button type="primary" size="small" link @click="handleAdd(row)">新增子权限</el-button>
+          <el-button type="primary" size="small" link @click="handleEdit(row)">编辑</el-button>
+          <el-button type="danger" size="small" link @click="handleDelete(row)">删除</el-button>
+        </template>
+      </ResponsiveTable>
     </div>
 
     <el-dialog v-model="dialogVisible" :title="dialogTitle" width="520px">
@@ -110,6 +141,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { Key, InfoFilled, Menu, CirclePlus, Plus, Refresh } from '@element-plus/icons-vue'
 import { getPermissionTree, addPermission, updatePermission, deletePermission } from '@/api/menu'
 import { formatDateTime } from '@/utils'
+import ResponsiveTable from '@/components/ResponsiveTable.vue'
 
 const loading = ref(false), submitLoading = ref(false), dialogVisible = ref(false), dialogTitle = ref('新增权限')
 const tableData = ref([]), parentPermName = ref(''), formRef = ref(null)
@@ -186,24 +218,6 @@ onBeforeUnmount(() => { isMounted = false })
 @use '@/styles/variables.scss' as *;
 
 .page-container { padding: 0; }
-
-.bank-tip {
-  background: linear-gradient(135deg, rgba(91, 107, 245, 0.06) 0%, rgba(124, 58, 237, 0.06) 100%);
-  border: 1px solid rgba(91, 107, 245, 0.2);
-  border-radius: $radius-md;
-  padding: 12px 18px;
-  margin-bottom: 18px;
-  display: flex; align-items: center; gap: 8px;
-  font-size: 13px; color: $gray-700;
-  .el-icon { color: $brand-primary; }
-  strong { font-weight: 600; color: $brand-primary-2; }
-  code {
-    font-family: 'SF Mono', Menlo, Consolas, monospace;
-    font-size: 12px; padding: 1px 6px;
-    background: rgba(91, 107, 245, 0.1);
-    color: $brand-primary; border-radius: 4px;
-  }
-}
 
 .list-meta { font-size: 12px; color: $gray-500; margin-left: 4px; }
 

@@ -78,7 +78,8 @@
         </div>
       </div>
 
-      <el-table :data="tableData" v-loading="loading" style="width: 100%" empty-text="暂无到账记录">
+      <ResponsiveTable :data="tableData" :loading="loading">
+        <template #columns>
         <el-table-column label="到账时间" min-width="170">
           <template #default="{ row }">
             <span class="month-cell"><el-icon><Clock /></el-icon>{{ formatDateTime(row.happenedTime, 'YYYY-MM-DD HH:mm') }}</span>
@@ -108,7 +109,35 @@
           </template>
         </el-table-column>
         <el-table-column prop="remark" label="备注" min-width="200" show-overflow-tooltip />
-      </el-table>
+        </template>
+
+        <template #card-header="{ row }">
+          <span class="month-cell"><el-icon><Clock /></el-icon>{{ formatDateTime(row.happenedTime, 'YYYY-MM-DD HH:mm') }}</span>
+          <span class="income-amount">+¥{{ Number(row.amount || 0).toLocaleString() }}</span>
+        </template>
+
+        <template #card-body="{ row }">
+          <div class="responsive-card__row responsive-card__full">
+            <span class="responsive-card__label">业务单号</span>
+            <span class="responsive-card__value link-text">{{ row.bizNo || '—' }}</span>
+          </div>
+          <div class="responsive-card__row responsive-card__full">
+            <span class="responsive-card__label">付款企业卡</span>
+            <span class="responsive-card__value">
+              <el-icon style="color: var(--brand-primary); margin-right: 4px;"><CreditCard /></el-icon>
+              {{ row.cardName || '—' }}
+            </span>
+          </div>
+          <div class="responsive-card__row">
+            <span class="responsive-card__label">收款卡号</span>
+            <span class="responsive-card__value link-text">{{ row.empCardNoSnapshot || '—' }}</span>
+          </div>
+          <div class="responsive-card__row responsive-card__full">
+            <span class="responsive-card__label">备注</span>
+            <span class="responsive-card__value">{{ row.remark || '—' }}</span>
+          </div>
+        </template>
+      </ResponsiveTable>
 
       <div class="table-pagination">
         <el-pagination v-model:current-page="pagination.page" v-model:page-size="pagination.size"
@@ -124,6 +153,7 @@ import { ref, reactive, onMounted, onBeforeUnmount } from 'vue'
 import { Wallet, Coin, Document, Clock, Refresh, RefreshLeft, Search, User, CreditCard } from '@element-plus/icons-vue'
 import { getMyIncomeList, getMyIncomeSummary } from '@/api/finance'
 import { formatDateTime } from '@/utils'
+import ResponsiveTable from '@/components/ResponsiveTable.vue'
 
 const loading = ref(false)
 let isMounted = true
@@ -180,6 +210,7 @@ onBeforeUnmount(() => { isMounted = false })
   .summary-icon {
     width: 40px; height: 40px; border-radius: 10px;
     display: flex; align-items: center; justify-content: center; font-size: 20px;
+    flex-shrink: 0;
     &.icon-primary { background: rgba(91, 107, 245, 0.1); color: $brand-primary; }
     &.icon-info { background: rgba(6, 182, 212, 0.1); color: $brand-accent; }
     &.icon-success { background: rgba(16, 185, 129, 0.1); color: $brand-success; }
@@ -189,6 +220,22 @@ onBeforeUnmount(() => { isMounted = false })
   .summary-value.small-text { font-size: 14px; font-weight: 600; }
   .summary-label { font-size: 12px; color: $gray-500; margin-top: 2px; }
   .summary-divider { width: 1px; height: 28px; background: $gray-200; }
+
+  // 移动端：2 列网格，分隔线隐藏
+  @media (max-width: 767px) {
+    padding: 14px 14px;
+    gap: 12px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    .summary-item { gap: 8px; }
+    .summary-icon { width: 32px; height: 32px; font-size: 16px; }
+    .summary-value { font-size: 16px; }
+    .summary-value.small-text { font-size: 12px; }
+    .summary-divider { display: none; }
+  }
+  @media (max-width: 360px) {
+    grid-template-columns: 1fr;
+  }
 }
 
 .list-meta { font-size: 12px; color: $gray-500; margin-left: 4px; }

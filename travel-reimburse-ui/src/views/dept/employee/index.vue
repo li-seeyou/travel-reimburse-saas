@@ -47,7 +47,8 @@
         </div>
       </div>
 
-      <el-table :data="tableData" v-loading="loading" style="width: 100%">
+      <ResponsiveTable :data="tableData" :loading="loading">
+        <template #columns>
         <el-table-column prop="empName" label="姓名" min-width="160">
           <template #default="{ row }">
             <div class="emp-cell">
@@ -99,7 +100,54 @@
             <el-button type="danger" link @click="handleDelete(row)">删除</el-button>
           </template>
         </el-table-column>
-      </el-table>
+        </template>
+
+        <template #card-header="{ row }">
+          <div class="emp-cell">
+            <div class="emp-avatar" :class="{ 'is-off': row.status === 0 }">{{ row.empName?.charAt(0) }}</div>
+            <span>{{ row.empName }}</span>
+          </div>
+          <span class="status-tag" :class="row.status === 1 ? 'status-approved' : 'status-cancelled'">
+            <span class="status-dot" />
+            {{ row.status === 1 ? '在职' : '离职' }}
+          </span>
+        </template>
+
+        <template #card-body="{ row }">
+          <div class="responsive-card__row">
+            <span class="responsive-card__label">手机号</span>
+            <span class="responsive-card__value link-text">{{ row.phone }}</span>
+          </div>
+          <div class="responsive-card__row">
+            <span class="responsive-card__label">角色</span>
+            <span class="responsive-card__value">
+              <span class="role-tag" :class="`role-${(row.roleKey || '').toLowerCase()}`">
+                {{ row.roleName || roleMap[row.roleKey] || row.roleKey || '-' }}
+              </span>
+            </span>
+          </div>
+          <div class="responsive-card__row responsive-card__full">
+            <span class="responsive-card__label">银行卡</span>
+            <span class="responsive-card__value">
+              <span v-if="row.bankCardNo">{{ maskedCard(row.bankCardNo) }}<span v-if="row.bankName" class="bank-name">（{{ row.bankName }}）</span></span>
+              <span v-else class="text-muted">未绑定</span>
+            </span>
+          </div>
+          <div class="responsive-card__row responsive-card__full">
+            <span class="responsive-card__label">创建时间</span>
+            <span class="responsive-card__value">{{ formatDateTime(row.createTime, 'YYYY-MM-DD HH:mm') }}</span>
+          </div>
+        </template>
+
+        <template #card-actions="{ row }">
+          <el-button type="primary" size="small" link @click="handleEdit(row)">编辑</el-button>
+          <el-button type="warning" size="small" link @click="handleResetPwd(row)">重置密码</el-button>
+          <el-button :type="row.status === 1 ? 'info' : 'success'" size="small" link @click="handleToggleStatus(row)">
+            {{ row.status === 1 ? '离职' : '在职' }}
+          </el-button>
+          <el-button type="danger" size="small" link @click="handleDelete(row)">删除</el-button>
+        </template>
+      </ResponsiveTable>
 
       <el-empty v-if="!loading && tableData.length === 0" description="暂无员工数据" />
 
@@ -110,33 +158,39 @@
       </div>
     </div>
 
-    <el-dialog v-model="dialogVisible" :title="dialogTitle" width="560px">
-      <el-form ref="formRef" :model="form" :rules="rules" label-width="90px">
-        <el-form-item label="所属部门">
-          <el-input :model-value="deptName" disabled />
-        </el-form-item>
-        <el-form-item label="姓名" prop="empName">
-          <el-input v-model="form.empName" placeholder="请输入员工姓名" maxlength="20" />
-        </el-form-item>
-        <el-form-item label="手机号" prop="phone">
-          <el-input v-model="form.phone" placeholder="请输入手机号" maxlength="11" />
-        </el-form-item>
-        <el-row :gutter="16">
-          <el-col :span="12">
-            <el-form-item label="银行卡号" prop="bankCardNo">
-              <el-input v-model="form.bankCardNo" placeholder="请输入" maxlength="19" />
-            </el-form-item>
-          </el-col>
-          <el-col :span="12">
-            <el-form-item label="开户银行" prop="bankName">
-              <el-input v-model="form.bankName" placeholder="请输入" />
-            </el-form-item>
-          </el-col>
-        </el-row>
-        <el-form-item v-if="!form.id" label="初始密码" prop="password">
-          <el-input v-model="form.password" type="password" placeholder="请输入初始密码" show-password />
-        </el-form-item>
-      </el-form>
+    <el-dialog v-model="dialogVisible" :title="dialogTitle" width="600px">
+      <div class="dialog-form-wrapper">
+        <el-form ref="formRef" :model="form" :rules="rules" label-width="90px">
+          <el-form-item label="所属部门">
+            <el-input :model-value="deptName" disabled />
+          </el-form-item>
+          <el-form-item label="姓名" prop="empName">
+            <el-input v-model="form.empName" placeholder="请输入员工姓名" maxlength="20" />
+          </el-form-item>
+          <el-form-item label="手机号" prop="phone">
+            <el-input v-model="form.phone" placeholder="请输入手机号" maxlength="11" />
+          </el-form-item>
+          <el-row :gutter="20">
+            <el-col :span="12">
+              <el-form-item label="银行卡号" prop="bankCardNo">
+                <el-input v-model="form.bankCardNo" placeholder="请输入" maxlength="19" />
+              </el-form-item>
+            </el-col>
+            <el-col :span="12">
+              <el-form-item label="开户银行" prop="bankName">
+                <el-input v-model="form.bankName" placeholder="请输入" />
+              </el-form-item>
+            </el-col>
+          </el-row>
+          <el-alert
+            v-if="!form.id"
+            type="info"
+            :closable="false"
+            show-icon
+            title="新员工默认密码为 123456，员工首次登录后可自行修改"
+            style="margin-top: 4px" />
+        </el-form>
+      </div>
       <template #footer>
         <div class="dialog-footer">
           <el-button @click="dialogVisible = false">取消</el-button>
@@ -148,7 +202,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted, onBeforeUnmount } from 'vue'
+import { ref, reactive, computed, onMounted, onBeforeUnmount } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useUserStore } from '@/store/user'
 import { UserFilled, Refresh, RefreshLeft, Search, Plus, CreditCard } from '@element-plus/icons-vue'
@@ -157,6 +211,7 @@ import {
   resetEmployeePassword, toggleEmployeeStatus, getDepartmentList
 } from '@/api/enterprise'
 import { formatDateTime } from '@/utils'
+import ResponsiveTable from '@/components/ResponsiveTable.vue'
 
 const userStore = useUserStore()
 const loading = ref(false)
@@ -167,7 +222,9 @@ const tableData = ref([])
 const formRef = ref(null)
 let isMounted = true
 
-const deptId = userStore.deptId
+// 从 userStore 获取部门主管的部门 ID；
+// 若 userInfo 尚未加载（极端情况），回退到空，由后端 RoleGuard + 服务层兜底
+const deptId = computed(() => userStore.deptId)
 const deptName = ref('我的部门')
 
 const roleMap = { EMPLOYEE: '普通员工', DEPT_MANAGER: '部门主管', FINANCE: '财务', ENTERPRISE_ADMIN: '企业管理员', PLATFORM_ADMIN: '平台管理员' }
@@ -176,24 +233,21 @@ const maskedCard = (no) => no ? '**** **** **** ' + no.slice(-4) : ''
 const searchForm = reactive({ keyword: '', status: null })
 const pagination = reactive({ page: 1, size: 10, total: 0 })
 
-const form = reactive({ id: null, empName: '', phone: '', password: '', bankCardNo: '', bankName: '' })
+const form = reactive({ id: null, empName: '', phone: '', bankCardNo: '', bankName: '' })
 const rules = {
   empName: [{ required: true, message: '请输入姓名', trigger: 'blur' }],
   phone: [
     { required: true, message: '请输入手机号', trigger: 'blur' },
     { pattern: /^1[3-9]\d{9}$/, message: '手机号格式不正确', trigger: 'blur' }
-  ],
-  password: [
-    { required: true, message: '请输入初始密码', trigger: 'blur' },
-    { min: 6, message: '密码至少6位', trigger: 'blur' }
   ]
 }
 
 const loadDeptName = async () => {
+  if (!deptId.value) { deptName.value = '我的部门'; return }
   try {
     const res = await getDepartmentList()
     const depts = Array.isArray(res.data) ? res.data : []
-    const dept = depts.find(d => d.id === deptId)
+    const dept = depts.find(d => d.id === deptId.value)
     if (dept) deptName.value = dept.deptName
   } catch { deptName.value = '我的部门' }
 }
@@ -202,7 +256,7 @@ const loadData = async () => {
   loading.value = true
   try {
     const res = await getEmployeeList({
-      keyword: searchForm.keyword, deptId, status: searchForm.status,
+      keyword: searchForm.keyword, deptId: deptId.value, status: searchForm.status,
       page: pagination.page, size: pagination.size
     })
     if (isMounted) {
@@ -215,13 +269,13 @@ const loadData = async () => {
 
 const handleSearch = () => { pagination.page = 1; loadData() }
 const handleReset = () => { searchForm.keyword = ''; searchForm.status = null; handleSearch() }
-const handleAdd = () => { dialogTitle.value = '新增员工'; Object.assign(form, { id: null, empName: '', phone: '', password: '', bankCardNo: '', bankName: '' }); dialogVisible.value = true }
-const handleEdit = (row) => { dialogTitle.value = '编辑员工 — ' + row.empName; Object.assign(form, { id: row.id, empName: row.empName || '', phone: row.phone || '', password: '', bankCardNo: row.bankCardNo || '', bankName: row.bankName || '' }); dialogVisible.value = true }
+const handleAdd = () => { dialogTitle.value = '新增员工'; Object.assign(form, { id: null, empName: '', phone: '', bankCardNo: '', bankName: '' }); dialogVisible.value = true }
+const handleEdit = (row) => { dialogTitle.value = '编辑员工 — ' + row.empName; Object.assign(form, { id: row.id, empName: row.empName || '', phone: row.phone || '', bankCardNo: row.bankCardNo || '', bankName: row.bankName || '' }); dialogVisible.value = true }
 const handleSubmit = async () => {
   try {
     await formRef.value.validate()
     submitLoading.value = true
-    const dto = { ...form, deptId, status: 1 }
+    const dto = { ...form, deptId: deptId.value, status: 1 }
     if (form.id) await updateEmployee(dto); else await addEmployee(dto)
     if (isMounted) { ElMessage.success('操作成功'); dialogVisible.value = false; loadData() }
   } catch (error) { if (error?.message) ElMessage.error(error.message) }
@@ -288,4 +342,39 @@ onBeforeUnmount(() => { isMounted = false })
 .status-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; margin-right: 6px; flex-shrink: 0; }
 
 .dialog-footer { display: flex; justify-content: flex-end; gap: 12px; }
+
+// 弹窗内表单样式
+.dialog-form-wrapper {
+  :deep(.el-form-item) {
+    margin-bottom: 20px;
+  }
+  :deep(.el-form-item:last-child) {
+    margin-bottom: 0;
+  }
+  :deep(.el-form-item__label) {
+    color: $gray-700;
+    font-weight: 500;
+    padding-bottom: 8px !important;
+    line-height: 1.4;
+  }
+  :deep(.el-form-item__content) {
+    line-height: 36px;
+    font-size: 14px;
+  }
+  :deep(.el-row) {
+    margin-left: -10px !important;
+    margin-right: -10px !important;
+    .el-col {
+      padding-left: 10px !important;
+      padding-right: 10px !important;
+    }
+  }
+}
+
+.page-header {
+  @media (max-width: 767px) {
+    flex-direction: column; align-items: stretch; gap: 12px; padding: 16px 16px;
+    .page-header__actions { justify-content: flex-end; flex-wrap: wrap; }
+  }
+}
 </style>

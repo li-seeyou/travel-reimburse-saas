@@ -40,8 +40,8 @@ export const statusMap = {
   // 报销单状态
   bill: {
     0: { label: '待提交', color: 'info' },
-    1: { label: '一级审批中', color: 'warning' },
-    2: { label: '二级审批中', color: 'warning' },
+    1: { label: '审批中', color: 'warning' },
+    2: { label: '审批中', color: 'warning' },
     3: { label: '待付款', color: 'warning' },
     4: { label: '已驳回', color: 'danger' },
     5: { label: '已作废', color: 'info' },

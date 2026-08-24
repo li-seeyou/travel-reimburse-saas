@@ -109,7 +109,7 @@ const renderCharts = () => {
         type: 'pie', radius: ['40%', '70%'],
         data: distribution.value.map(i => ({ name: i.name, value: Number(i.value) }))
       }]
-    })
+    }, { notMerge: true })  // notMerge: true 避免重影
   }
   if (barChartRef.value) {
     barChart = barChart || echarts.init(barChartRef.value)
@@ -123,7 +123,7 @@ const renderCharts = () => {
         type: 'bar', data: sorted.map(i => Number(i.value)),
         itemStyle: { color: '#5b6bf5', borderRadius: [0, 4, 4, 0] }, barMaxWidth: 22
       }]
-    })
+    }, { notMerge: true })  // notMerge: true 避免重影
   }
 }
 
