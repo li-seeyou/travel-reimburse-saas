@@ -7,31 +7,30 @@ spring:
   cloud:
     nacos:
       discovery:
-        server-addr: ${NACOS_ADDR:127.0.0.1:8848}
+        server-addr: 192.168.100.131:8848
       config:
-        server-addr: ${NACOS_ADDR:127.0.0.1:8848}
+        server-addr: 192.168.100.131:8848
         file-extension: yml
         import-check:
           enabled: false
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
-    url: jdbc:mysql://${DB_HOST:127.0.0.1}:${DB_PORT:3306}/${DB_NAME:travel_reimburse}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false
-    username: ${DB_USERNAME:root}
-    password: ${DB_PASSWORD:}
+    url: jdbc:mysql://127.0.0.1:3306/travel_reimburse?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false
+    username: root
+    password: ${DB_PASSWORD:123456}
   data:
     redis:
-      host: ${REDIS_HOST:127.0.0.1}
-      port: ${REDIS_PORT:6379}
-      database: ${REDIS_DB:0}
-      username: ${REDIS_USERNAME:}
-      password: ${REDIS_PASSWORD:}
+      host: 192.168.100.131
+      port: 6379
+      database: 0
+      password: 123456
       timeout: 5000ms
   rabbitmq:
-    host: ${RABBITMQ_HOST:127.0.0.1}
-    port: ${RABBITMQ_PORT:5672}
-    username: ${RABBITMQ_USERNAME:guest}
-    password: ${RABBITMQ_PASSWORD:guest}
-    virtual-host: ${RABBITMQ_VHOST:/}
+    host: 192.168.100.131
+    port: 5672
+    username: guest
+    password: guest
+    virtual-host: /
     listener:
       simple:
         acknowledge-mode: manual          # 手动 ACK，确保回调不丢消息
@@ -54,8 +53,8 @@ mybatis-plus:
 xxl:
   job:
     admin:
-      addresses: ${XXL_JOB_ADMIN_ADDR:http://127.0.0.1:8080/xxl-job-admin}
-    access-token: ${XXL_JOB_ACCESS_TOKEN:}
+      addresses: http://192.168.100.131:8080/xxl-job-admin
+    access-token: xxl-job-token-2026
     executor:
       appname: finance-settle-service
       address:
@@ -63,6 +62,16 @@ xxl:
       port: 9999
       logpath: /data/xxl-job/log
       logretentiondays: 30
+
+# 付款回调 DLQ 补偿任务配置
+finance:
+  dlq:
+    # PROCESSING 状态超过该时长未更新，视为回调丢失
+    timeout-minutes: 5
+    # 单次任务最多补偿条数（防止堆积时大批量重发冲垮 MQ）
+    batch-size: 50
+    # 单笔付款最多被本任务补偿的次数（防止死循环）
+    max-redrive-count: 3
 
 # Knife4j 接口文档（P1-3）
 # 访问入口：http://localhost:8084/doc.html
