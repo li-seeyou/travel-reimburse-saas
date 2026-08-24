@@ -24,9 +24,10 @@ import java.util.Map;
  * - rname: 角色名称
  * <p>
  * 密钥来源（按优先级）：
- * 1) 环境变量 JWT_SECRET
- * 2) JVM 系统属性 -Djwt.secret=xxx
- * 3) 开发兜底密钥（启动时打印显著警告，仅限本地调试使用）
+ * 1) Spring 配置类注入（yml 的 jwt.secret）—— 由 JwtSecretInjector 在启动时调用 setSecret 覆盖
+ * 2) 环境变量 JWT_SECRET
+ * 3) JVM 系统属性 -Djwt.secret=xxx
+ * 4) 开发兜底密钥（启动时打印显著警告，仅限本地调试使用）
  */
 @Slf4j
 public class JwtUtil {
@@ -35,8 +36,18 @@ public class JwtUtil {
     private static final String DEV_FALLBACK_SECRET =
             "dev-only-secret-DO-NOT-USE-IN-PRODUCTION-need-32-chars";
 
-    /** JWT 签名密钥：从环境变量 / 系统属性注入，避免硬编码泄露 */
-    private static final String SECRET = resolveSecret();
+    /** JWT 签名密钥：默认从环境变量/系统属性读取，可由 Spring 配置类通过 setSecret 注入覆盖 */
+    private static String secret = resolveSecret();
+
+    /**
+     * 由 Spring 配置类注入 yml 中的 jwt.secret，确保签发端（tenant-user）与验证端（gateway）使用同一密钥。
+     * 启动时由 JwtSecretInjector 调用一次即可。
+     */
+    public static void setSecret(String s) {
+        if (StringUtils.hasText(s)) {
+            secret = s;
+        }
+    }
 
     /** Token 过期时间：12 小时 */
     private static final long EXPIRE_TIME = 12 * 60 * 60 * 1000L;
@@ -62,7 +73,7 @@ public class JwtUtil {
     }
 
     private static SecretKey getSigningKey() {
-        return Keys.hmacShaKeyFor(SECRET.getBytes(StandardCharsets.UTF_8));
+        return Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
     }
 
     /**
