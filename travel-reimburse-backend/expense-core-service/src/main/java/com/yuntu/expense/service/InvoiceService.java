@@ -46,6 +46,26 @@ public class InvoiceService {
         return invoiceInfoMapper.selectPage(pageResult, wrapper);
     }
 
+    /**
+     * 财务报表预览专用：财务按租户查全量发票（不过滤 empId）
+     * 仅给财务角色使用，由 controller 端 RoleGuard.requireFinance() 守门
+     *
+     * @param tenantId 租户ID（可空，为空时取上下文）
+     * @param month    月份过滤（YYYY-MM），为空表示不限月份
+     */
+    public Page<InvoiceInfo> getInvoicePageForFinance(Long tenantId, String month, Integer page, Integer size) {
+        LambdaQueryWrapper<InvoiceInfo> wrapper = new LambdaQueryWrapper<>();
+        Long safeTenantId = TenantSecurity.resolveTenantId(tenantId);
+        wrapper.eq(InvoiceInfo::getTenantId, safeTenantId);
+        if (month != null && !month.isBlank()) {
+            // 按开票日期（invoice_date）所属月份过滤；DATE_FORMAT 返回字符串比较
+            wrapper.apply("DATE_FORMAT(invoice_date, '%Y-%m') = {0}", month);
+        }
+        wrapper.orderByDesc(InvoiceInfo::getCreateTime);
+        Page<InvoiceInfo> pageResult = new Page<>(page, size);
+        return invoiceInfoMapper.selectPage(pageResult, wrapper);
+    }
+
     public InvoiceDTO getInvoiceById(Long id) {
         InvoiceInfo invoice = invoiceInfoMapper.selectById(id);
         if (invoice == null) {

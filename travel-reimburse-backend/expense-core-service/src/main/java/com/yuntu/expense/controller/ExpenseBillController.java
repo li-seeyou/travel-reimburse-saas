@@ -35,6 +35,23 @@ public class ExpenseBillController {
         return PageResult.ok(pageResult.getRecords(), pageResult.getTotal(), pageResult.getCurrent(), pageResult.getSize());
     }
 
+    /**
+     * 财务报表预览专用：财务角色查全租户报销单（按月/状态可选）
+     * 仅财务可访问。区别于 /list（业务侧只查自己）
+     */
+    @GetMapping("/finance-view/list")
+    public PageResult<ExpenseBillDTO> getBillListForFinance(
+            @RequestParam(required = false) Long tenantId,
+            @RequestParam(required = false) Integer status,
+            @RequestParam(required = false) String closeMonth,
+            @RequestParam(defaultValue = "1") Integer page,
+            @RequestParam(defaultValue = "100") Integer size) {
+        RoleGuard.requireFinance();
+        log.info("财务报表-查询报销单列表: tenantId={}, status={}, closeMonth={}", tenantId, status, closeMonth);
+        Page<ExpenseBillDTO> pageResult = expenseBillService.getBillPageForFinance(tenantId, status, closeMonth, page, size);
+        return PageResult.ok(pageResult.getRecords(), pageResult.getTotal(), pageResult.getCurrent(), pageResult.getSize());
+    }
+
     @GetMapping("/{id}")
     public Result<ExpenseBillDTO> getBillById(@PathVariable Long id) {
         RoleGuard.requireBusinessOrAdmin();

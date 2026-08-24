@@ -26,7 +26,7 @@ public class EmployeeController {
             @RequestParam(required = false) Integer status,
             @RequestParam(defaultValue = "1") Integer page,
             @RequestParam(defaultValue = "10") Integer size) {
-        RoleGuard.require("ENTERPRISE_ADMIN", "PLATFORM_ADMIN", "DEPT_MANAGER");
+        RoleGuard.require("ENTERPRISE_ADMIN", "PLATFORM_ADMIN", "DEPT_MANAGER", "FINANCE");
         Page<EmployeeVO> pageResult = employeeService.getEmployeePage(tenantId, keyword, deptId, status, page, size);
         return PageResult.ok(pageResult.getRecords(), pageResult.getTotal(), pageResult.getCurrent(), pageResult.getSize());
     }

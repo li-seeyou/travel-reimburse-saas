@@ -56,6 +56,23 @@ public class InvoiceController {
                 pageResult.getCurrent(), pageResult.getSize());
     }
 
+    /**
+     * 财务报表预览专用：财务角色查全租户发票（按月可选）
+     * 仅财务可访问。区别于 /list（业务侧只查自己）
+     */
+    @GetMapping("/finance-view/list")
+    public PageResult<InvoiceInfo> getInvoiceListForFinance(
+            @RequestParam(required = false) Long tenantId,
+            @RequestParam(required = false) String month,
+            @RequestParam(defaultValue = "1") Integer page,
+            @RequestParam(defaultValue = "100") Integer size) {
+        RoleGuard.requireFinance();
+        log.info("财务报表-查询发票列表: tenantId={}, month={}", tenantId, month);
+        Page<InvoiceInfo> pageResult = invoiceService.getInvoicePageForFinance(tenantId, month, page, size);
+        return PageResult.ok(pageResult.getRecords(), pageResult.getTotal(),
+                pageResult.getCurrent(), pageResult.getSize());
+    }
+
     @GetMapping("/{id}")
     public Result<InvoiceDTO> getInvoiceById(@PathVariable Long id) {
         RoleGuard.requireBusinessOrAdmin();

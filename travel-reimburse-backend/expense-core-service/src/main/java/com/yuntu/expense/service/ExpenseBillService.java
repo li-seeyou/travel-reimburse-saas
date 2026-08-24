@@ -15,6 +15,7 @@ import com.yuntu.expense.entity.ExpenseItem;
 import com.yuntu.expense.entity.InvoiceInfo;
 import com.yuntu.expense.feign.FinancePaymentClient;
 import com.yuntu.expense.mapper.AuditRecordMapper;
+import com.yuntu.expense.mapper.EmployeeInfoMapper;
 import com.yuntu.expense.mapper.ExpenseBillMapper;
 import com.yuntu.expense.mapper.ExpenseItemMapper;
 import com.yuntu.expense.mapper.InvoiceInfoMapper;
@@ -28,6 +29,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.YearMonth;
+import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
 import java.util.List;
 
 @Slf4j
@@ -41,11 +45,18 @@ public class ExpenseBillService {
     private final InvoiceInfoMapper invoiceInfoMapper;
     private final FinancePaymentClient financePaymentClient;
     private final com.yuntu.expense.feign.MonthClosingClient monthClosingClient;
+    private final EmployeeInfoMapper employeeInfoMapper;
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
     /**
      * 关账拦截检查：调用财务服务的关账校验接口
+     * <p>
+     * 2026-08-17 业务侧确认：报销单相关的"新增/修改/提交/撤回/作废"都属于 SUBMIT 操作类型
+     * （员工对单据的任何"写"操作都属于新增/修改），关账后统一被拦截；
+     * 审批操作（audit 侧）和付款操作（finance 侧）的关账后行为由各自的 service 控制。
+     *
+     * @param closeMonth 归属关账月份（如 2026-08）
      */
     private void checkMonthClosed(String closeMonth) {
         if (closeMonth == null || closeMonth.isBlank()) {
@@ -53,7 +64,8 @@ public class ExpenseBillService {
         }
         try {
             Long tenantId = LoginUserContext.getTenantId();
-            com.yuntu.common.result.Result<Void> result = monthClosingClient.checkCanOperate(tenantId, closeMonth);
+            com.yuntu.common.result.Result<Void> result =
+                    monthClosingClient.checkCanOperate(tenantId, closeMonth, "SUBMIT");
             if (result == null || result.getCode() != 200) {
                 String msg = result != null ? result.getMessage() : "未知错误";
                 throw new BusinessException(msg);
@@ -62,6 +74,30 @@ public class ExpenseBillService {
             throw e;
         } catch (Exception e) {
             log.warn("调用关账校验接口失败: {}", e.getMessage());
+        }
+    }
+
+    /**
+     * 校验报销月份范围：当月 + 前 6 个月（含）
+     * 防止前端传入过远历史月份（如去年同月）或未来月份
+     */
+    private void validateCloseMonthRange(String closeMonth) {
+        if (closeMonth == null || closeMonth.isBlank()) {
+            return;
+        }
+        YearMonth target;
+        try {
+            target = YearMonth.parse(closeMonth);
+        } catch (DateTimeParseException e) {
+            throw new BusinessException("报销月份格式错误，应为 YYYY-MM");
+        }
+        YearMonth now = YearMonth.now();
+        if (target.isAfter(now)) {
+            throw new BusinessException("不允许报销未来月份");
+        }
+        YearMonth minMonth = now.minusMonths(5);
+        if (target.isBefore(minMonth)) {
+            throw new BusinessException("仅可报销当月或前 6 个月内的费用，请联系财务补报销");
         }
     }
 
@@ -74,7 +110,14 @@ public class ExpenseBillService {
         Long empId = LoginUserContext.getEmpId();
         wrapper.eq(ExpenseBill::getEmpId, empId);
         if (status != null) {
-            wrapper.eq(ExpenseBill::getStatus, status);
+            // 前端展示把"一级审批中(1)"和"二级审批中(2)"合并为"审批中"
+            // 入参 status=1 时实际查询 status IN (1, 2)，避免前端二次拆分数组传参
+            if (status == 1) {
+                wrapper.in(ExpenseBill::getStatus, BillStatusEnum.LEVEL1_APPROVAL.getCode(),
+                        BillStatusEnum.LEVEL2_APPROVAL.getCode());
+            } else {
+                wrapper.eq(ExpenseBill::getStatus, status);
+            }
         }
         if (closeMonth != null && !closeMonth.isBlank()) {
             wrapper.eq(ExpenseBill::getCloseMonth, closeMonth);
@@ -83,6 +126,45 @@ public class ExpenseBillService {
 
         Page<ExpenseBill> pageResult = new Page<>(page, size);
         return expenseBillMapper.selectPage(pageResult, wrapper);
+    }
+
+    /**
+     * 财务报表预览专用：财务按租户查全量报销单（不过滤 empId）
+     * 同时补 empName / deptName 字段，避免前端再请求员工/部门字典
+     * 仅给财务角色使用，由 controller 端 RoleGuard.requireFinance() 守门
+     *
+     * @param tenantId  租户ID（可空，为空时取上下文）
+     * @param status    单据状态过滤（可空）
+     * @param closeMonth 月份（YYYY-MM），为空表示不限
+     */
+    public Page<ExpenseBillDTO> getBillPageForFinance(Long tenantId, Integer status, String closeMonth, Integer page, Integer size) {
+        LambdaQueryWrapper<ExpenseBill> wrapper = new LambdaQueryWrapper<>();
+        Long safeTenantId = TenantSecurity.resolveTenantId(tenantId);
+        wrapper.eq(ExpenseBill::getTenantId, safeTenantId);
+        if (status != null) {
+            wrapper.eq(ExpenseBill::getStatus, status);
+        }
+        if (closeMonth != null && !closeMonth.isBlank()) {
+            wrapper.eq(ExpenseBill::getCloseMonth, closeMonth);
+        }
+        wrapper.orderByDesc(ExpenseBill::getCreateTime);
+        Page<ExpenseBill> pageResult = new Page<>(page, size);
+        Page<ExpenseBill> raw = expenseBillMapper.selectPage(pageResult, wrapper);
+
+        // 转 DTO 并批量补 empName / deptName
+        Page<ExpenseBillDTO> dtoPage = new Page<>(raw.getCurrent(), raw.getSize(), raw.getTotal());
+        List<ExpenseBillDTO> dtoList = new ArrayList<>();
+        for (ExpenseBill bill : raw.getRecords()) {
+            ExpenseBillDTO dto = new ExpenseBillDTO();
+            org.springframework.beans.BeanUtils.copyProperties(bill, dto);
+            if (bill.getEmpId() != null) {
+                dto.setEmpName(employeeInfoMapper.getEmpNameById(bill.getEmpId()));
+                dto.setDeptName(employeeInfoMapper.getDeptNameByEmpId(bill.getEmpId()));
+            }
+            dtoList.add(dto);
+        }
+        dtoPage.setRecords(dtoList);
+        return dtoPage;
     }
 
     public ExpenseBillDTO getBillById(Long id) {
@@ -121,14 +203,20 @@ public class ExpenseBillService {
 
     @Transactional
     public Long addBill(ExpenseBillDTO dto) {
-        String closeMonth = LocalDate.now().toString().substring(0, 7);
+        // 报销月份：优先用前端传入；为空时取当前月。范围限制：当月 + 前 6 个月
+        String closeMonth = dto.getCloseMonth();
+        if (closeMonth == null || closeMonth.isEmpty()) {
+            closeMonth = LocalDate.now().toString().substring(0, 7);
+        } else {
+            validateCloseMonthRange(closeMonth);
+        }
         checkMonthClosed(closeMonth);
 
         ExpenseBill bill = new ExpenseBill();
         BeanUtils.copyProperties(dto, bill);
         bill.setBillNo(Util.generateBillNo());
         bill.setStatus(BillStatusEnum.DRAFT.getCode());
-        bill.setCloseMonth(LocalDate.now().toString().substring(0, 7)); // 当前月份
+        bill.setCloseMonth(closeMonth);
         bill.setTenantId(LoginUserContext.getTenantId());
         bill.setEmpId(LoginUserContext.getEmpId());
         bill.setDeptId(dto.getDeptId() != null ? dto.getDeptId() : 1L);
@@ -165,8 +253,9 @@ public class ExpenseBillService {
         if (!bill.getEmpId().equals(LoginUserContext.getEmpId())) {
             throw new BusinessException("只能修改自己的报销单");
         }
-        if (bill.getStatus() != BillStatusEnum.DRAFT.getCode()) {
-            throw new BusinessException("只有待提交状态可以修改");
+        if (bill.getStatus() != BillStatusEnum.DRAFT.getCode()
+                && bill.getStatus() != BillStatusEnum.REJECTED.getCode()) {
+            throw new BusinessException("只有待提交或已驳回状态可以修改");
         }
         // 关账检查：该报销单所属月份是否已关账
         checkMonthClosed(bill.getCloseMonth());
@@ -223,8 +312,15 @@ public class ExpenseBillService {
         if (!bill.getEmpId().equals(LoginUserContext.getEmpId())) {
             throw new BusinessException(403, "非提交人无权提交此单据");
         }
-        if (bill.getStatus() != BillStatusEnum.DRAFT.getCode()) {
-            throw new BusinessException("只有待提交状态可以提交");
+        if (bill.getStatus() != BillStatusEnum.DRAFT.getCode()
+                && bill.getStatus() != BillStatusEnum.REJECTED.getCode()) {
+            throw new BusinessException("只有待提交或已驳回状态可以提交");
+        }
+        // 驳回单重新提交：清理该单历史审批记录（已结束的 REJECTED 记录），避免重复堆积
+        if (bill.getStatus() == BillStatusEnum.REJECTED.getCode()) {
+            LambdaQueryWrapper<AuditRecord> clearWrapper = new LambdaQueryWrapper<>();
+            clearWrapper.eq(AuditRecord::getBillId, id);
+            auditRecordMapper.delete(clearWrapper);
         }
         if (bill.getTotalAmount() == null || bill.getTotalAmount().compareTo(BigDecimal.ZERO) <= 0) {
             throw new BusinessException("请先添加报销明细");
@@ -235,60 +331,20 @@ public class ExpenseBillService {
         bill.setStatus(BillStatusEnum.LEVEL1_APPROVAL.getCode());
         expenseBillMapper.updateById(bill);
 
-        // 查询报销人所在部门的主管和部门名称
-        Long managerId = null;
-        String managerName = null;
-        String deptName = null;
-        try {
-            String sql = "SELECT d.dept_name, m.id AS manager_id, m.emp_name AS manager_name " +
-                    "FROM sys_department d " +
-                    "LEFT JOIN sys_employee m ON m.tenant_id = d.tenant_id AND m.dept_id = d.id AND m.role_key = 'DEPT_MANAGER' AND m.status = 1 " +
-                    "WHERE d.tenant_id = ? AND d.id = ? LIMIT 1";
-            var rs = jdbcTemplate.queryForRowSet(sql, bill.getTenantId(), bill.getDeptId());
-            if (rs.next()) {
-                deptName = rs.getString("dept_name");
-                managerId = rs.getObject("manager_id") != null ? rs.getLong("manager_id") : null;
-                managerName = rs.getString("manager_name");
-            }
-        } catch (Exception e) {
-            log.warn("查询部门主管或部门名称失败: deptId={}, error={}", bill.getDeptId(), e.getMessage());
-        }
-
-        // 创建审批记录
-        // 查询关联出差申请的出差地点
-        String travelAddr = null;
-        if (bill.getTravelId() != null) {
-            try {
-                String addrSql = "SELECT travel_addr FROM travel_apply WHERE id = ? AND is_deleted = 0";
-                var rs2 = jdbcTemplate.queryForRowSet(addrSql, bill.getTravelId());
-                if (rs2.next()) {
-                    travelAddr = rs2.getString("travel_addr");
-                }
-            } catch (Exception e) {
-                log.warn("查询出差地点失败: travelId={}, error={}", bill.getTravelId(), e.getMessage());
-            }
-        }
-
-        LoginUserContext.LoginUser user = LoginUserContext.getUser();
-        AuditRecord auditRecord = new AuditRecord();
-        auditRecord.setBillId(bill.getId());
-        auditRecord.setBizType(1); // 报销单
-        auditRecord.setBillNo(bill.getBillNo());
-        auditRecord.setEmpName(user != null ? user.getEmpName() : "");
-        auditRecord.setDeptName(deptName);
-        auditRecord.setTotalAmount(bill.getTotalAmount());
-        auditRecord.setTravelAddr(travelAddr);
-        auditRecord.setTenantId(bill.getTenantId());
-        auditRecord.setDeptId(bill.getDeptId());
-        auditRecord.setAuditLevel(1); // 默认部门主管审批
-        auditRecord.setAuditEmpId(managerId);
-        auditRecord.setAuditEmpName(managerName);
-        auditRecordMapper.insert(auditRecord);
+        // 创建审批记录（复用审批规则：小额免审 / 跳过部门审批 / 部门主管审批）
+        // 与 addAndSubmitBill 保持一致，避免驳回单重新提交时绕过规则
+        doCreateBillAuditRecord(bill);
     }
 
     @Transactional(rollbackFor = Exception.class)
     public Long addAndSubmitBill(ExpenseBillDTO dto) {
-        String closeMonth = LocalDate.now().toString().substring(0, 7);
+        // 报销月份：优先用前端传入；为空时取当前月。范围限制：当月 + 前 6 个月
+        String closeMonth = dto.getCloseMonth();
+        if (closeMonth == null || closeMonth.isEmpty()) {
+            closeMonth = LocalDate.now().toString().substring(0, 7);
+        } else {
+            validateCloseMonthRange(closeMonth);
+        }
         checkMonthClosed(closeMonth);
 
         ExpenseBill bill = new ExpenseBill();
@@ -410,6 +466,7 @@ public class ExpenseBillService {
         AuditRecord auditRecord = new AuditRecord();
         auditRecord.setBillId(bill.getId());
         auditRecord.setBizType(1);
+        auditRecord.setTravelId(bill.getTravelId());
         auditRecord.setBillNo(bill.getBillNo());
         auditRecord.setEmpName(user != null ? user.getEmpName() : "");
         auditRecord.setDeptName(deptName);
@@ -482,6 +539,7 @@ public class ExpenseBillService {
         AuditRecord r = new AuditRecord();
         r.setBillId(bill.getId());
         r.setBizType(1);
+        r.setTravelId(bill.getTravelId());
         r.setBillNo(bill.getBillNo());
         r.setEmpName(user != null ? user.getEmpName() : "");
         r.setDeptName(deptName);

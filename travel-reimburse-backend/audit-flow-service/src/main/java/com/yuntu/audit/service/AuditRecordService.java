@@ -20,6 +20,7 @@ import com.yuntu.common.exception.BusinessException;
 import com.yuntu.common.result.Result;
 import com.yuntu.common.security.TenantSecurity;
 import com.yuntu.common.utils.LoginUserContext;
+import com.yuntu.common.utils.RedisUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
@@ -32,7 +33,9 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 @Slf4j
 @Service
@@ -45,6 +48,7 @@ public class AuditRecordService {
     private final SysNotificationMapper sysNotificationMapper;
     private final AuditRuleService auditRuleService;
     private final com.yuntu.audit.feign.MonthClosingClient monthClosingClient;
+    private final RedisUtil redisUtil;
     @Autowired
     private JdbcTemplate jdbcTemplate;
     @Autowired
@@ -52,6 +56,9 @@ public class AuditRecordService {
 
     /**
      * 关账拦截检查：调用财务服务的关账校验接口
+     * <p>
+     * 2026-08-17 业务侧确认：audit 侧统一传 APPROVE ，
+     * 关账后允许继续审批/驳回，保证存量单不被关账逻辑卡死。
      */
     private void checkMonthClosed(String closeMonth) {
         if (closeMonth == null || closeMonth.isBlank()) {
@@ -59,7 +66,7 @@ public class AuditRecordService {
         }
         try {
             Long tenantId = LoginUserContext.getTenantId();
-            Result<Void> result = monthClosingClient.checkCanOperate(tenantId, closeMonth);
+            Result<Void> result = monthClosingClient.checkCanOperate(tenantId, closeMonth, "APPROVE");
             if (result == null || result.getCode() != 200) {
                 String msg = result != null ? result.getMessage() : "未知错误";
                 throw new BusinessException(msg);
@@ -453,6 +460,7 @@ public class AuditRecordService {
 
         Integer targetStatus;
         boolean createNextLevel = false;
+        Long nextFinanceEmpId = null;
         if (result == 1) {
             Integer currentLevel = auditRecord.getAuditLevel();
             if (currentLevel != null && currentLevel == 1) {
@@ -531,6 +539,7 @@ public class AuditRecordService {
             } catch (Exception e) {
                 log.warn("查找财务人员失败: {}", e.getMessage());
             }
+            nextFinanceEmpId = financeEmpId;
             AuditRecord nextRecord = new AuditRecord();
             BeanUtils.copyProperties(auditRecord, nextRecord);
             nextRecord.setId(null);
@@ -543,34 +552,58 @@ public class AuditRecordService {
             nextRecord.setCreateTime(null);
             nextRecord.setUpdateTime(null);
             auditRecordMapper.insert(nextRecord);
+            // 计算 bizNo 给 24h 超时提醒使用
+            String bizNo = auditRecord.getBizType() != null && auditRecord.getBizType() == 1
+                    ? expenseBillNo(auditRecord.getBillId())
+                    : travelApplyNo(auditRecord.getTravelId());
             log.info("创建二级审批记录: billId={}, financeEmpId={}", auditRecord.getBillId(), financeEmpId);
 
             // 通知财务有新的二级审批任务
-            if (financeEmpId != null) {
-                String bizNo = auditRecord.getBizType() != null && auditRecord.getBizType() == 1
-                        ? expenseBillNo(auditRecord.getBillId())
-                        : travelApplyNo(auditRecord.getTravelId());
-                String bizTypeName = auditRecord.getBizType() != null && auditRecord.getBizType() == 1 ? "报销单" : "出差申请";
-                String applicantName = auditRecord.getEmpName() != null ? auditRecord.getEmpName() : "员工";
-                sendNotification(auditRecord.getTenantId(), financeEmpId,
-                        SysNotification.TYPE_REMIND,
-                        String.format("您有新的%s待财务审批", bizTypeName),
-                        String.format("您好，%s提交的%s【%s】（金额：%.2f 元）已通过一级审批，请您及时进行财务审批。提交时间：%s。",
-                                applicantName, bizTypeName, bizNo,
-                                auditRecord.getTotalAmount() != null ? auditRecord.getTotalAmount() : BigDecimal.ZERO,
-                                auditRecord.getCreateTime() != null ? auditRecord.getCreateTime().format(TIME_FORMATTER) : "未知"),
-                        auditRecord.getBizType(), auditRecord.getBillId());
+            // 2026-08-17 业务侧反馈：财务首页"财务待办"卡片已经实时展示待审批单据数量 + 待审批列表，
+            // 再发"您有新的XX待财务审批"系统通知属于重复提醒，徒增通知噪音。
+            // 因此这里跳过 sendNotification，仅依赖前端待办卡片驱动财务处理。
+            // 24h 审批超时延迟提醒仍需保留（sendAuditTimeoutMessage 走 RabbitMQ 延迟队列，
+            // 处理的是"长时间无人审批"的兜底场景，不是实时通知）。
 
-                // P1-1：发送 24h 审批超时提醒延迟消息
-                // 消息进入 audit.timeout.delay.queue 等待 24h，超时后转死信到 handle.queue
-                // AuditTimeoutConsumer 校验 audit_result IS NULL 才发提醒（已审批则静默丢弃）
-                sendAuditTimeoutMessage(nextRecord, bizNo);
-            }
+            // P1-1：发送 24h 审批超时提醒延迟消息
+            // 消息进入 audit.timeout.delay.queue 等待 24h，超时后转死信到 handle.queue
+            // AuditTimeoutConsumer 校验 audit_result IS NULL 才发提醒（已审批则静默丢弃）
+            sendAuditTimeoutMessage(nextRecord, bizNo);
         }
 
         // 通知申请人审批结果
         // isFinal=true 表示不会再有下一级审批（无论是一级终审还是二级终审），此时才发通知
         sendAuditResultNotification(auditRecord, result, opinion, !createNextLevel);
+
+        // 审批改变了待办/统计口径，立即失效相关人员的首页缓存，
+        // 否则各角色 dashboard 有最长 2 分钟的 Redis 缓存，会出现"审批完待办还挂着"的现象
+        evictDashboardCache(auditRecord, nextFinanceEmpId);
+    }
+
+    private void evictDashboardCache(AuditRecord auditRecord, Long nextFinanceEmpId) {
+        try {
+            Long tenantId = auditRecord.getTenantId();
+            Long approverId = auditRecord.getAuditEmpId();
+            Long applicantId = queryApplicantId(auditRecord);
+            Set<String> keys = new HashSet<>();
+            if (applicantId != null) {
+                keys.add("dashboard:employee:" + tenantId + ":" + applicantId);
+            }
+            if (approverId != null) {
+                // 审批人可能是部门主管或财务，两个角色的 key 一并失效
+                keys.add("dashboard:deptMgr:" + tenantId + ":" + approverId);
+                keys.add("dashboard:finance:" + tenantId + ":" + approverId);
+            }
+            if (nextFinanceEmpId != null && !nextFinanceEmpId.equals(approverId)) {
+                keys.add("dashboard:finance:" + tenantId + ":" + nextFinanceEmpId);
+            }
+            keys.add("dashboard:entAdmin:" + tenantId);
+            keys.add("dashboard:platAdmin");
+            redisUtil.delete(keys);
+            log.info("审批后失效首页缓存: {}", keys);
+        } catch (Exception e) {
+            log.warn("失效首页缓存失败(不影响审批结果): {}", e.getMessage());
+        }
     }
 
     private void sendAuditResultNotification(AuditRecord auditRecord, Integer result, String opinion, boolean isFinal) {
@@ -579,9 +612,12 @@ public class AuditRecordService {
             auditRecord.setEmpId(applicantId);
             if (applicantId == null) return;
 
-            // 只有终态（不会再有下一级审批）才通知申请人，避免每级都收到通知
+            // 业务侧 2026-08-17 反馈：员工不想每级都收到通知，只在最终通过（status 变为 PENDING_PAYMENT）
+            // 或驳回（终态）时才推送。中间的中间状态（如一级通过、进入二级审批）一律静默。
+            // isFinal 语义：当前这次审批之后，是否还有下一级。createNextLevel=true → 还有下一级 → 不推员工。
             if (result == 1 && !isFinal) {
-                log.info("非终态跳过通知：审批还会继续，billId={}", auditRecord.getBillId());
+                log.info("报销单/出差 审批结果通知：非终态跳过员工推送，bizType={}, bizId={}, level={}",
+                        auditRecord.getBizType(), auditRecord.getBillId(), auditRecord.getAuditLevel());
                 return;
             }
 

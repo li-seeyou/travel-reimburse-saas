@@ -31,7 +31,9 @@ public class RoleController {
 
     @GetMapping("/all")
     public Result<List<Role>> getAllRoles(@RequestParam(required = false) Long tenantId) {
-        RoleGuard.requireEnterpriseOrPlatformAdmin();
+        // 业务角色（部门主管等）也允许查看可选角色列表，但后端在 addEmployee
+        // 时会强制过滤（DEPT_MANAGER 只能建 EMPLOYEE），避免越权创建管理员
+        RoleGuard.requireBusinessOrAdmin();
         return Result.ok(roleService.getAllRoles(tenantId));
     }
 

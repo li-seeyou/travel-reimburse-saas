@@ -351,13 +351,29 @@ public class EmployeeService {
         employee.setPassword(PasswordUtil.encrypt("123456")); // 默认密码
         employee.setTenantId(tenantId);
 
-        // 设置角色信息
-        if (dto.getRoleId() != null) {
-            Role role = roleMapper.selectById(dto.getRoleId());
-            if (role != null) {
-                employee.setRoleKey(role.getRoleKey());
+        // 部门主管只能创建本部门普通员工（忽略传入角色，防越权）
+        Long roleId = dto.getRoleId();
+        if ("DEPT_MANAGER".equals(LoginUserContext.getRoleKey())) {
+            roleId = null;
+        }
+
+        // 设置角色信息：未指定角色时默认为普通员工（部门主管表单无角色选择）
+        Role role;
+        if (roleId != null) {
+            role = roleMapper.selectById(roleId);
+            if (role == null) {
+                throw new BusinessException("指定角色不存在");
+            }
+        } else {
+            LambdaQueryWrapper<Role> defaultRoleQuery = new LambdaQueryWrapper<>();
+            defaultRoleQuery.eq(Role::getRoleKey, "EMPLOYEE").last("LIMIT 1");
+            role = roleMapper.selectOne(defaultRoleQuery);
+            if (role == null) {
+                throw new BusinessException("系统缺少默认员工角色，请联系平台管理员");
             }
         }
+        employee.setRoleId(role.getId());
+        employee.setRoleKey(role.getRoleKey());
 
         employeeMapper.insert(employee);
         // 清除部门树缓存（新员工可能是部门主管）
