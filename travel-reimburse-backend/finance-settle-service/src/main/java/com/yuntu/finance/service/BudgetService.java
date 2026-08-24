@@ -55,12 +55,44 @@ public class BudgetService {
             wrapper.eq(DeptBudget::getBudgetMonth, java.time.YearMonth.now().toString());
         }
         wrapper.orderByDesc(DeptBudget::getCreateTime);
+        // 排除已逻辑删除部门的孤儿预算记录（部门删除后预算不再展示）
+        wrapper.apply("EXISTS (SELECT 1 FROM sys_department d WHERE d.id = dept_budget.dept_id AND d.is_deleted = 0)");
 
         Page<DeptBudget> pageResult = new Page<>(page, size);
         Page<DeptBudget> result = deptBudgetMapper.selectPage(pageResult, wrapper);
 
-        // 动态计算每条记录的已使用预算（当月已付款报销单金额之和）
+        if (result.getRecords().isEmpty()) {
+            return result;
+        }
+
+        // 批量补部门名称：一次性查 sys_department（与 tenant-user-service 同库）
+        java.util.Set<Long> deptIds = new java.util.HashSet<>();
         for (DeptBudget budget : result.getRecords()) {
+            if (budget.getDeptId() != null) {
+                deptIds.add(budget.getDeptId());
+            }
+        }
+        java.util.Map<Long, String> deptNameMap = new java.util.HashMap<>();
+        if (!deptIds.isEmpty()) {
+            try {
+                String placeholders = String.join(",", Collections.nCopies(deptIds.size(), "?"));
+                String sql = "SELECT id, dept_name FROM sys_department " +
+                        "WHERE tenant_id = ? AND is_deleted = 0 AND id IN (" + placeholders + ")";
+                Object[] params = new Object[deptIds.size() + 1];
+                params[0] = safeTenantId;
+                int i = 1;
+                for (Long id : deptIds) params[i++] = id;
+                jdbcTemplate.query(sql, rs -> {
+                    deptNameMap.put(rs.getLong("id"), rs.getString("dept_name"));
+                }, params);
+            } catch (Exception e) {
+                log.warn("批量查询部门名称失败: {}", e.getMessage());
+            }
+        }
+
+        // 动态计算每条记录的已使用预算（当月已付款报销单金额之和）+ 补部门名
+        for (DeptBudget budget : result.getRecords()) {
+            budget.setDeptName(deptNameMap.getOrDefault(budget.getDeptId(), "部门" + budget.getDeptId()));
             try {
                 BigDecimal usedAmount = jdbcTemplate.queryForObject(
                         "SELECT COALESCE(SUM(total_amount), 0) FROM expense_bill " +
@@ -72,6 +104,35 @@ public class BudgetService {
                 log.warn("计算预算已使用金额失败: budgetId={}, {}", budget.getId(), e.getMessage());
                 budget.setUsedAmount(BigDecimal.ZERO);
                 budget.setSurplusAmount(budget.getTotalAmount());
+            }
+        }
+
+        // 一次性批量查询各部门的当月已付款报销单数（避免 N+1）
+        try {
+            if (!deptIds.isEmpty()) {
+                String placeholders = String.join(",", Collections.nCopies(deptIds.size(), "?"));
+                String billCountSql = "SELECT dept_id, COUNT(*) AS cnt FROM expense_bill " +
+                        "WHERE tenant_id = ? AND is_deleted = 0 AND status = 6 " +
+                        "AND close_month = ? AND dept_id IN (" + placeholders + ") " +
+                        "GROUP BY dept_id";
+                java.util.List<Object> p = new java.util.ArrayList<>();
+                p.add(safeTenantId);
+                // 取第一条预算的月份作为查询月份（同一租户同月预算统计）
+                String queryMonth = result.getRecords().get(0).getBudgetMonth();
+                p.add(queryMonth);
+                for (Long id : deptIds) p.add(id);
+                java.util.Map<Long, Integer> billCountMap = new java.util.HashMap<>();
+                jdbcTemplate.query(billCountSql, rs -> {
+                    billCountMap.put(rs.getLong("dept_id"), rs.getInt("cnt"));
+                }, p.toArray());
+                for (DeptBudget budget : result.getRecords()) {
+                    budget.setBillCount(billCountMap.getOrDefault(budget.getDeptId(), 0));
+                }
+            }
+        } catch (Exception e) {
+            log.warn("批量查询报销单数失败: {}", e.getMessage());
+            for (DeptBudget budget : result.getRecords()) {
+                budget.setBillCount(0);
             }
         }
         return result;

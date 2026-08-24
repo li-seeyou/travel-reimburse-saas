@@ -131,8 +131,8 @@ public class ReportService {
 
     public byte[] exportEmployeeReport(Long tenantId, String month) {
         Long ctxTenantId = resolveTenantId(tenantId);
-
-        List<Map<String, Object>> rawList = expenseBillInfoMapper.getEmpExpenseSummary(ctxTenantId, month);
+        // 财务报表：导出员工名下的全部报销单（已作废状态除外），与预览一致
+        List<Map<String, Object>> rawList = expenseBillInfoMapper.getEmpExpenseSummaryAll(ctxTenantId, month);
         List<EmployeeReportExcelDTO> rows = new ArrayList<>();
 
         for (Map<String, Object> raw : rawList) {

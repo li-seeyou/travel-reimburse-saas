@@ -169,7 +169,15 @@ public class DashboardService {
         dto.setFinanceTodos(todos);
 
         // 7. 系统通知/公告（按当前员工 empId 隔离）
-        dto.setNotifications(queryNotifications(tenantId, empId));
+        List<DashboardDTO.NotificationItem> notifications = queryNotifications(tenantId, empId);
+        dto.setNotifications(notifications);
+        int unreadCount = 0;
+        for (DashboardDTO.NotificationItem n : notifications) {
+            if (n != null && n.getIsRead() != null && n.getIsRead() == 0) {
+                unreadCount++;
+            }
+        }
+        dto.setUnreadCount(unreadCount);
 
         // 8. 最近 6 个月付款趋势（折线 + 柱状图）—— 已付款记录按月聚合
         dto.setMonthlyPayStats(queryMonthlyPayStats(tenantId, 6));
@@ -255,7 +263,7 @@ public class DashboardService {
         List<Map<String, Object>> rows = new ArrayList<>();
         try {
             rows = jdbcTemplate.queryForList(
-                    "SELECT id, type, type_name, title, content, biz_type, biz_id, is_read, create_time " +
+                    "SELECT id, type, title, content, biz_type, biz_id, is_read, create_time " +
                     "FROM sys_notification " +
                     "WHERE tenant_id = ? AND target_emp_id = ? AND is_deleted = 0 " +
                     "ORDER BY create_time DESC LIMIT 10",

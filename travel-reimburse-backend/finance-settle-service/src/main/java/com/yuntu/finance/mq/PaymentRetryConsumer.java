@@ -36,7 +36,7 @@ import java.time.format.DateTimeFormatter;
  *   首次失败（doProcessBankCallbackFail）→ 发 retryCount=0 延迟消息
  *       ↓ 30s 后
  *   消费者收到 retryCount=0
- *     · payment.status=FAILED → 调用 retryPayment + submitToBank → 发 retryCount=1
+ *     · payment.status=FAILED → 调用 resubmitToBankForRetry → 发 retryCount=1
  *     · payment.status≠FAILED → 静默丢弃（已成功或处理中）
  *       ↓ 30s 后（若仍失败）
  *   消费者收到 retryCount=1 → 同上 → 发 retryCount=2
@@ -108,21 +108,20 @@ public class PaymentRetryConsumer {
                 return;
             }
 
-            // 执行重试：retryPayment(FAILED→PROCESSING) + submitToBank(发转账消息)
+            // 执行重试：resubmitToBankForRetry(FAILED→PROCESSING 一气呵成 + 发转账消息)
+            // 修复：原 retryPayment + submitToBank 两步走会被 submitToBank 的 PROCESSING 守卫拦截，
+            //       形成自我死锁。这里改用专用入口，一步完成状态变更 + MQ 投递。
             try {
-                paymentService.retryPayment(message.getPaymentId());
-                // 复用原 cardId 重试；若 cardId 为空则由财务人工介入
-                if (message.getCardId() != null) {
-                    paymentService.submitToBank(message.getPaymentId(), message.getCardId());
-                    log.info("[付款重试] 重试已提交银行 | paymentId={} | retryCount={}",
-                            message.getPaymentId(), currentRetry + 1);
-                } else {
+                if (message.getCardId() == null) {
                     log.warn("[付款重试] cardId 为空，无法自动重试银行提交 | paymentId={}",
                             message.getPaymentId());
                     sendMaxRetryNotification(payment, message);
                     channel.basicAck(tag, false);
                     return;
                 }
+                paymentService.resubmitToBankForRetry(message.getPaymentId(), message.getCardId());
+                log.info("[付款重试] 重试已提交银行 | paymentId={} | retryCount={}",
+                        message.getPaymentId(), currentRetry + 1);
 
                 // 投递下一条延迟消息（若下次回调仍失败，30s 后再次重试）
                 sendNextRetryMessage(message, currentRetry + 1);

@@ -93,13 +93,17 @@ public class FinancePaymentController {
     }
 
     /**
-     * 重试失败付款（重新提交银行）
+     * 重试失败付款（重新提交银行）。
+     * <p>
+     * 修复：原接口仅把状态置回 PROCESSING，没有发转账消息，导致付款永远卡 PROCESSING。
+     * 这里要求财务传入 cardId，并复用 MQ 通道重新提交银行。
      */
     @PutMapping("/{id}/retry")
-    public Result<Void> retryPayment(@PathVariable Long id) {
+    public Result<String> retryPayment(@PathVariable Long id,
+                                       @RequestParam Long cardId) {
         RoleGuard.requireFinance();
-        financePaymentService.retryPayment(id);
-        return Result.ok();
+        String bankSerialNo = financePaymentService.resubmitToBankForRetry(id, cardId);
+        return Result.ok(bankSerialNo);
     }
 
     @PutMapping("/{id}/cancel")

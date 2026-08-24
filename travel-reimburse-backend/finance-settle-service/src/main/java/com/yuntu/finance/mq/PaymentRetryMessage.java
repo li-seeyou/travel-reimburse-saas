@@ -16,7 +16,7 @@ import java.time.LocalDateTime;
  *      → payment.retry.delay.queue（TTL 30s）
  *      → payment.retry.handle.exchange（死信转发）
  *      → payment.retry.handle.queue
- *      → PaymentRetryConsumer（校验 retryCount < maxRetry → 调用 retryPayment + submitToBank）
+ *      → PaymentRetryConsumer（校验 retryCount < maxRetry → 调用 resubmitToBankForRetry）
  */
 @Data
 @Builder

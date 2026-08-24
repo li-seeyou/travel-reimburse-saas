@@ -1,9 +1,10 @@
 package com.yuntu.finance.entity;
 
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
+import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
-import com.yuntu.common.entity.TenantEntity;
 import lombok.Data;
-import lombok.EqualsAndHashCode;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -19,11 +20,22 @@ import java.time.LocalDateTime;
  *    员工侧"我的收入"通过独立查询 employee-income 接口汇总，不走本表。
  *
  * 一笔 EXPENSE_PAYMENT 只会产生 1 条 direction=2 的记录。
+ *
+ * <p>注意：本实体不继承 BaseEntity，原因有二：
+ * <ol>
+ *   <li>流水天然不可修改，不应有 update_time 列（库里也没有，加了会写库失败）</li>
+ *   <li>流水不存在"逻辑删除"语义，不应挂 @TableLogic，否则 SELECT 会被过滤导致数据"消失"</li>
+ * </ol>
  */
 @Data
-@EqualsAndHashCode(callSuper = true)
 @TableName("finance_bank_ledger")
-public class BankLedger extends TenantEntity {
+public class BankLedger {
+
+    @TableId(type = IdType.AUTO)
+    private Long id;
+
+    /** 租户ID（finance_bank_ledger 没有 tenant_id 父类字段，需独立声明） */
+    private Long tenantId;
 
     /** 企业银行卡ID */
     private Long cardId;
@@ -48,4 +60,12 @@ public class BankLedger extends TenantEntity {
     private String remark;
     /** 业务实际发生时间 */
     private LocalDateTime happenedTime;
+
+    /** 创建时间（不带自动填充，避免误回填 update_time 列） */
+    @TableField(value = "create_time", fill = com.baomidou.mybatisplus.annotation.FieldFill.INSERT)
+    private LocalDateTime createTime;
+
+    /** 逻辑删除（库里确实有这列；但流水不挂 @TableLogic，避免 SELECT 误过滤） */
+    private Integer isDeleted;
 }
+

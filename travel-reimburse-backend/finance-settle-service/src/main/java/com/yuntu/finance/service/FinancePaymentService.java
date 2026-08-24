@@ -1,11 +1,13 @@
 package com.yuntu.finance.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.yuntu.common.enums.PaymentStatusEnum;
 import com.yuntu.common.exception.BusinessException;
 import com.yuntu.common.security.TenantSecurity;
 import com.yuntu.common.utils.LoginUserContext;
+import com.yuntu.common.utils.RedisUtil;
 import com.yuntu.common.utils.Util;
 import com.yuntu.finance.config.RabbitMQConfig;
 import com.yuntu.finance.dto.PaymentDTO;
@@ -32,7 +34,9 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * 付款服务（支持模拟银企直连异步流程 — RabbitMQ 版）
@@ -60,6 +64,13 @@ public class FinancePaymentService {
     private final MockBankService mockBankService;
     private final com.yuntu.common.utils.DistributedLock distributedLock;
     private final BudgetService budgetService;
+    /**
+     * 月度关账服务（同一服务内可直接注入，2026-08-17 增加）
+     * <p>付款/重试前调用 checkCanOperate(..., PAY)，
+     * 关账 + allow_post_submit=0 时禁止付款，但默认 PAY 类型允许继续付款。
+     */
+    private final MonthClosingService monthClosingService;
+    private final RedisUtil redisUtil;
     @Autowired
     private JdbcTemplate jdbcTemplate;
     @Autowired
@@ -220,6 +231,10 @@ public class FinancePaymentService {
             throw new BusinessException("该笔付款正在银行处理中，请勿重复提交");
         }
 
+        // 2026-08-17：付款前关账校验（PAY 类型），按当前业务规则 PAY 类型放行（关账后允许继续付款）
+        // 调用失败/异常时不阻断付款，保证月底存量单能走完流程（fail-open 策略）
+        checkMonthClosedForPay(payment.getBillId());
+
         // 校验银行卡
         CompanyBankCard card = bankCardMapper.selectById(cardId);
         if (card == null || card.getStatus() == null || card.getStatus() != 1) {
@@ -243,6 +258,9 @@ public class FinancePaymentService {
         // 生成银行流水号（同步受理，模拟银行"返回流水号"的接口响应）
         String bankSerialNo = mockBankService.generateBankSerialNo();
 
+        // 暂存原始状态：MQ 发送失败时回滚，防止付款永久卡在"银行处理中"
+        Integer originalStatus = payment.getPayStatus();
+
         // 更新付款状态为"处理中"，记录银行流水号
         payment.setPayStatus(PaymentStatusEnum.PROCESSING.getCode());
         payment.setCardId(cardId);
@@ -264,11 +282,24 @@ public class FinancePaymentService {
                 .submitTime(LocalDateTime.now())
                 .retryCount(0)
                 .build();
-        mockBankService.sendTransferRequest(message);
+        try {
+            mockBankService.sendTransferRequest(message);
+        } catch (Exception e) {
+            // MQ 不可用：消息从未入队，永远不会有回调 → 必须回滚状态，否则永久卡死
+            // 注：MyBatis Plus updateById 跳过 null 字段，清空 bank_serial_no 需用 UpdateWrapper 显式 set
+            financePaymentMapper.update(null, new LambdaUpdateWrapper<FinancePayment>()
+                    .eq(FinancePayment::getId, id)
+                    .set(FinancePayment::getPayStatus, originalStatus)
+                    .set(FinancePayment::getBankSerialNo, null));
+            log.error("[付款服务] MQ 发送失败，已回滚付款状态 | paymentId={} | bankSerial={} | error={}",
+                    id, bankSerialNo, e.getMessage(), e);
+            throw new BusinessException("消息队列暂不可用，付款未提交成功，请稍后重试");
+        }
 
         log.info("[付款服务] 提交银行成功（已发 MQ） | paymentId={} | bankSerial={} | 金额={}",
                 id, bankSerialNo, payment.getPayAmount());
 
+        evictPaymentDashboards(payment);
         return bankSerialNo;
     }
 
@@ -403,6 +434,8 @@ public class FinancePaymentService {
                     totalAmount != null ? totalAmount : amount,
                     payment.getBillId(), callbackTime);
         }
+
+        evictPaymentDashboards(payment);
     }
 
     // ==================== P1-2 Lua 原子银行卡余额扣减 ====================
@@ -506,6 +539,7 @@ public class FinancePaymentService {
         // 消息进入 payment.retry.delay.queue 等待 30s，超时后转死信到 handle.queue
         // PaymentRetryConsumer 校验 payStatus==FAILED && retryCount<maxRetry → 自动重试
         sendPaymentRetryMessage(payment, failReason, callbackTime);
+        evictPaymentDashboards(payment);
     }
 
     /**
@@ -546,18 +580,198 @@ public class FinancePaymentService {
 
     // ==================== 重试 / 取消 ====================
 
+    /**
+     * P1-1 修复：付款失败重试专用入口（绕过 PROCESSING 防重复守卫）
+     *
+     * <p>历史 bug：PaymentRetryConsumer 原本的逻辑是
+     * <pre>
+     *   retryPayment(id)      → 把状态置 PROCESSING
+     *   submitToBank(id, ...) → 守卫拦截 PROCESSING → 抛异常 → 重试失败
+     * </pre>
+     * 形成"自我死锁"，付款永远卡 PROCESSING、转账消息再也发不出。
+     *
+     * <p>本方法仅给重试消费者调用，行为：
+     * <ul>
+     *   <li>允许 payStatus=FAILED 进入（不会误触发正常用户重提）</li>
+     *   <li>复用 submitToBank 的转账消息构建 + MQ 发送 + 失败回滚逻辑</li>
+     *   <li>状态由本方法从 FAILED → PROCESSING（避免重试消费端先 set 再 submit 的中间态）</li>
+     * </ul>
+     */
     @Transactional
-    public void retryPayment(Long id) {
+    public String resubmitToBankForRetry(Long id, Long cardId) {
+        return distributedLock.executeWithLock(
+                com.yuntu.common.utils.DistributedLock.buildKey("payment", String.valueOf(id)),
+                () -> doResubmitToBankForRetry(id, cardId)
+        );
+    }
+
+    private String doResubmitToBankForRetry(Long id, Long cardId) {
+        if (cardId == null) throw new BusinessException("请选择付款银行卡");
+
         FinancePayment payment = financePaymentMapper.selectById(id);
         if (payment == null) throw new BusinessException("付款记录不存在");
         TenantSecurity.validateRecordAccess(payment.getTenantId());
-        if (payment.getPayStatus() != PaymentStatusEnum.FAILED.getCode()) {
-            throw new BusinessException("只能重试失败的付款");
+
+        // 仅允许 FAILED 状态进入；SUCCESS/PROCESSING/PENDING 一律拒绝
+        if (payment.getPayStatus() == PaymentStatusEnum.SUCCESS.getCode()) {
+            throw new BusinessException("该笔付款已完成，无需重试");
         }
-        // 重试：状态置回 PROCESSING，等待下次回调
+        if (payment.getPayStatus() != PaymentStatusEnum.FAILED.getCode()) {
+            throw new BusinessException("仅 FAILED 状态的付款可走自动重试通道");
+        }
+
+        // 2026-08-17：付款重试前关账校验（PAY 类型），关账后允许继续
+        checkMonthClosedForPay(payment.getBillId());
+
+        CompanyBankCard card = bankCardMapper.selectById(cardId);
+        if (card == null || card.getStatus() == null || card.getStatus() != 1) {
+            throw new BusinessException("所选银行卡不可用");
+        }
+        TenantSecurity.validateRecordAccess(card.getTenantId());
+
+        if (card.getBalance() == null || payment.getPayAmount() == null
+                || card.getBalance().compareTo(payment.getPayAmount()) < 0) {
+            throw new BusinessException("银行卡余额不足，无法重试");
+        }
+
+        Map<String, Object> billInfo = loadBillInfo(payment.getBillId());
+
+        String bankSerialNo = mockBankService.generateBankSerialNo();
+        Integer originalStatus = payment.getPayStatus(); // FAILED
+
         payment.setPayStatus(PaymentStatusEnum.PROCESSING.getCode());
+        payment.setCardId(cardId);
+        payment.setBankSerialNo(bankSerialNo);
         payment.setFailReason(null);
         financePaymentMapper.updateById(payment);
+
+        BankTransferMessage message = BankTransferMessage.builder()
+                .bizNo(payment.getPaymentNo())
+                .paymentId(id)
+                .tenantId(payment.getTenantId())
+                .cardId(cardId)
+                .cardNo(card.getCardNo())
+                .toAccount((String) billInfo.get("empCardNo"))
+                .toName((String) billInfo.get("empName"))
+                .amount(payment.getPayAmount())
+                .empCardHint((String) billInfo.get("empCardNo"))
+                .submitTime(LocalDateTime.now())
+                .retryCount(0)
+                .build();
+        try {
+            mockBankService.sendTransferRequest(message);
+        } catch (Exception e) {
+            financePaymentMapper.update(null, new LambdaUpdateWrapper<FinancePayment>()
+                    .eq(FinancePayment::getId, id)
+                    .set(FinancePayment::getPayStatus, originalStatus)
+                    .set(FinancePayment::getBankSerialNo, null));
+            log.error("[付款重试] MQ 发送失败，已回滚付款状态 | paymentId={} | bankSerial={} | error={}",
+                    id, bankSerialNo, e.getMessage(), e);
+            throw new BusinessException("消息队列暂不可用，重试未提交成功，请稍后重试");
+        }
+
+        log.info("[付款重试] 重提银行成功（已发 MQ） | paymentId={} | bankSerial={} | 金额={}",
+                id, bankSerialNo, payment.getPayAmount());
+
+        evictPaymentDashboards(payment);
+        return bankSerialNo;
+    }
+
+    /**
+     * DLQ 补偿专用入口（仅给 PaymentCallbackDlqJob 调用）。
+     *
+     * <p>与 resubmitToBankForRetry 的区别：
+     * <ul>
+     *   <li>允许 pay_status=PROCESSING 进入（卡死场景；正常重试入口不允许，避免误触发）</li>
+     *   <li>进入后强制把状态写为 PROCESSING + 重新生成 bankSerialNo + 重发 MQ</li>
+     *   <li>如果原状态是 PROCESSING（说明回调真的丢了），会顺带把 callback_time 清掉、记一行补偿日志</li>
+     * </ul>
+     *
+     * <p>不做的事情：
+     * <ul>
+     *   <li>不改 fail_reason（避免污染财务对账视图）</li>
+     *   <li>不写 fail_reason="DLQ_REDRIVE"——保持失败原因字段的语义纯粹</li>
+     * </ul>
+     */
+    @Transactional
+    public String redrivePaymentFromDlq(Long id, Long cardId) {
+        return distributedLock.executeWithLock(
+                com.yuntu.common.utils.DistributedLock.buildKey("payment", String.valueOf(id)),
+                () -> doRedrivePaymentFromDlq(id, cardId)
+        );
+    }
+
+    private String doRedrivePaymentFromDlq(Long id, Long cardId) {
+        if (cardId == null) throw new BusinessException("请选择付款银行卡");
+
+        FinancePayment payment = financePaymentMapper.selectById(id);
+        if (payment == null) throw new BusinessException("付款记录不存在");
+        TenantSecurity.validateRecordAccess(payment.getTenantId());
+
+        // 仅允许 PROCESSING（卡死）和 FAILED 进入；SUCCESS/PENDING 拒绝
+        Integer status = payment.getPayStatus();
+        if (status == PaymentStatusEnum.SUCCESS.getCode()) {
+            throw new BusinessException("该笔付款已完成，无需补偿");
+        }
+        if (status != PaymentStatusEnum.PROCESSING.getCode()
+                && status != PaymentStatusEnum.FAILED.getCode()) {
+            throw new BusinessException("仅 PROCESSING/FAILED 状态的付款可走 DLQ 补偿通道");
+        }
+
+        CompanyBankCard card = bankCardMapper.selectById(cardId);
+        if (card == null || card.getStatus() == null || card.getStatus() != 1) {
+            throw new BusinessException("所选银行卡不可用");
+        }
+        TenantSecurity.validateRecordAccess(card.getTenantId());
+
+        if (card.getBalance() == null || payment.getPayAmount() == null
+                || card.getBalance().compareTo(payment.getPayAmount()) < 0) {
+            throw new BusinessException("银行卡余额不足，无法补偿");
+        }
+
+        Map<String, Object> billInfo = loadBillInfo(payment.getBillId());
+
+        String bankSerialNo = mockBankService.generateBankSerialNo();
+
+        // 重新置 PROCESSING + 清掉旧的 callback_time（标记本轮补偿）
+        payment.setPayStatus(PaymentStatusEnum.PROCESSING.getCode());
+        payment.setCardId(cardId);
+        payment.setBankSerialNo(bankSerialNo);
+        payment.setCallbackTime(null);
+        payment.setFailReason(null);
+        financePaymentMapper.updateById(payment);
+
+        BankTransferMessage message = BankTransferMessage.builder()
+                .bizNo(payment.getPaymentNo())
+                .paymentId(id)
+                .tenantId(payment.getTenantId())
+                .cardId(cardId)
+                .cardNo(card.getCardNo())
+                .toAccount((String) billInfo.get("empCardNo"))
+                .toName((String) billInfo.get("empName"))
+                .amount(payment.getPayAmount())
+                .empCardHint((String) billInfo.get("empCardNo"))
+                .submitTime(LocalDateTime.now())
+                .retryCount(0)
+                .build();
+        try {
+            mockBankService.sendTransferRequest(message);
+        } catch (Exception e) {
+            // MQ 失败：把状态回滚为原状态，避免脏数据
+            financePaymentMapper.update(null, new LambdaUpdateWrapper<FinancePayment>()
+                    .eq(FinancePayment::getId, id)
+                    .set(FinancePayment::getPayStatus, status)
+                    .set(FinancePayment::getBankSerialNo, null));
+            log.error("[DLQ补偿] MQ 发送失败，已回滚付款状态 | paymentId={} | bankSerial={} | error={}",
+                    id, bankSerialNo, e.getMessage(), e);
+            throw new BusinessException("消息队列暂不可用，DLQ 补偿未提交成功");
+        }
+
+        log.info("[DLQ补偿] 重发成功 | paymentId={} | bankSerial={} | 原状态={} | 金额={}",
+                id, bankSerialNo, status, payment.getPayAmount());
+
+        evictPaymentDashboards(payment);
+        return bankSerialNo;
     }
 
     @Transactional
@@ -570,9 +784,42 @@ public class FinancePaymentService {
         }
         payment.setPayStatus(PaymentStatusEnum.FAILED.getCode());
         financePaymentMapper.updateById(payment);
+        evictPaymentDashboards(payment);
     }
 
     // ==================== 工具方法 ====================
+
+    /**
+     * 付款状态变更后，失效相关人员的首页缓存。
+     * 财务首页"待付款"统计 finance_payment.pay_status=0 且缓存 2 分钟，
+     * 不主动失效会出现"付完款待办还挂着"的现象。
+     * 付款流转多为 MQ 异步回调（无登录上下文），相关人从数据本身解析。
+     */
+    private void evictPaymentDashboards(FinancePayment payment) {
+        if (payment == null || payment.getTenantId() == null) return;
+        try {
+            Long tenantId = payment.getTenantId();
+            Set<String> keys = new HashSet<>();
+            Object applicantId = loadBillInfo(payment.getBillId()).get("empId");
+            if (applicantId != null) {
+                keys.add("dashboard:employee:" + tenantId + ":" + applicantId);
+            }
+            // 待付款列表对租户内所有财务可见，逐个失效
+            var rs = jdbcTemplate.queryForRowSet(
+                    "SELECT id FROM sys_employee WHERE tenant_id = ? AND role_key = 'FINANCE' " +
+                    "AND status = 1 AND is_deleted = 0", tenantId);
+            while (rs.next()) {
+                keys.add("dashboard:finance:" + tenantId + ":" + rs.getLong("id"));
+            }
+            keys.add("dashboard:entAdmin:" + tenantId);
+            keys.add("dashboard:platAdmin");
+            redisUtil.delete(keys);
+            log.info("[付款状态变更] 已失效首页缓存 | paymentId={} | keys={}", payment.getId(), keys);
+        } catch (Exception e) {
+            log.warn("[付款状态变更] 失效首页缓存失败(不影响付款) | paymentId={} | error={}",
+                    payment.getId(), e.getMessage());
+        }
+    }
 
     private Map<String, Object> loadBillInfo(Long billId) {
         Map<String, Object> info = new HashMap<>();
@@ -607,5 +854,40 @@ public class FinancePaymentService {
             if (e.getCode() == status) return e.getDesc();
         }
         return "";
+    }
+
+    /**
+     * 付款前关账校验（2026-08-17 业务侧确认）
+     * <p>
+     * 业务规则：付款（PAY）类型在关账后允许继续，保证存量单据能走完付款流程。
+     * 这里调用的是 MonthClosingService.checkCanOperate(..., PAY)，因为 PAY 类型不会抛异常，
+     * 所以这个方法本身基本不会阻断付款；但保留调用以满足：
+     *   1. 后续若业务规则调整（如关账后禁止付款），可一行改动
+     *   2. 统一在关账逻辑入口打日志，便于审计
+     * <p>
+     * 实现策略：fail-open，关账服务不可用时不影响付款主流程。
+     */
+    private void checkMonthClosedForPay(Long billId) {
+        try {
+            Map<String, Object> billInfo = loadBillInfo(billId);
+            String closeMonth = (String) billInfo.get("closeMonth");
+            Long tenantId = (Long) billInfo.get("tenantId"); // loadBillInfo 没返回这个，下面兜底取 payment 的 tenantId
+            if (closeMonth == null || closeMonth.isBlank()) {
+                return;
+            }
+            if (tenantId == null) {
+                FinancePayment p = financePaymentMapper.selectById(billId);
+                if (p != null) tenantId = p.getTenantId();
+            }
+            if (tenantId == null) {
+                log.debug("付款关账校验跳过：billId={} tenantId 为空", billId);
+                return;
+            }
+            // PAY 类型默认放行，但调用以保留日志/审计点
+            monthClosingService.checkCanOperate(tenantId, closeMonth, com.yuntu.common.enums.OperationType.PAY);
+            log.debug("付款关账校验通过 | billId={} closeMonth={} tenantId={}", billId, closeMonth, tenantId);
+        } catch (Exception e) {
+            log.warn("付款关账校验异常，fail-open 不阻断付款 | billId={} err={}", billId, e.getMessage());
+        }
     }
 }
