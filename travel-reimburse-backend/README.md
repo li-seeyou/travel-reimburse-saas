@@ -90,8 +90,9 @@ travel-reimburse-backend/
 - [BankCallbackConsumer](finance-settle-service/src/main/java/com/yuntu/finance/mq/BankCallbackConsumer.java)：手动 ACK + 租户上下文切换 + ThreadLocal 清理
 
 ### 阶段五 月结/对账/统计/报表
-- [MonthClosingService](finance-settle-service/src/main/java/com/yuntu/finance/service/MonthClosingService.java)：Cache-Aside + 乐观锁 + 解账宽限期 + 关账前检查
-- [MonthClosingJob](finance-settle-service/src/main/java/com/yuntu/finance/job/MonthClosingJob.java)：`@XxlJob("monthClosingJob")` 多租户遍历自动关账
+- [MonthClosingService](finance-settle-service/src/main/java/com/yuntu/finance/service/MonthClosingService.java)：Cache-Aside + 乐观锁 + 解账宽限期 + 关账前硬约束（2026-08-17：操作类型化拦截 SUBMIT/APPROVE/PAY）
+- [MonthClosingJob](finance-settle-service/src/main/java/com/yuntu/finance/job/MonthClosingJob.java)：已废弃，保留仅为兼容旧调度器
+- [MonthClosingNotifyJob](finance-settle-service/src/main/java/com/yuntu/finance/job/MonthClosingNotifyJob.java)：`@XxlJob("monthClosingNotifyJob")` 每月 25/27/28 号提醒财务人员手动关账
 - [ReconciliationService](finance-settle-service/src/main/java/com/yuntu/finance/service/ReconciliationService.java)：企业卡汇总 + 员工收支 + 流水台账
 - [StatisticsService](finance-settle-service/src/main/java/com/yuntu/finance/service/StatisticsService.java)：KPI + 部门/人员排行 + 费用类型 + 高额/频次/预算预警
 - [ReportService](finance-settle-service/src/main/java/com/yuntu/finance/service/ReportService.java)：EasyExcel 部门/员工/发票三类报表
@@ -99,7 +100,7 @@ travel-reimburse-backend/
 ### 安全与多租户
 - [TenantSecurity](common/src/main/java/com/yuntu/common/security/TenantSecurity.java)：防 tenantId 参数注入
 - [RoleGuard](common/src/main/java/com/yuntu/common/security/RoleGuard.java)：11 种角色校验方法
-- 关账拦截：通过 Feign 调用 MonthClosingClient，业务侧自动检查
+- 关账拦截：通过 Feign 调用 MonthClosingClient，业务侧自动检查（SUBMIT/APPROVE/PAY 三类）
 
 ### P0 已完成功能（2026-08-10）
 
@@ -135,7 +136,7 @@ travel-reimburse-backend/
 
 #### P0-4 XXL-JOB 调度集成
 - [XxlJobConfig](finance-settle-service/src/main/java/com/yuntu/finance/config/XxlJobConfig.java)：执行器自动注册
-- [MonthClosingJob](finance-settle-service/src/main/java/com/yuntu/finance/job/MonthClosingJob.java)：`@XxlJob("monthClosingJob")` 月结定时任务
+- [MonthClosingNotifyJob](finance-settle-service/src/main/java/com/yuntu/finance/job/MonthClosingNotifyJob.java)：`@XxlJob("monthClosingNotifyJob")` 关账日临近提醒（替换已废弃的 monthClosingJob）
 - **部署文档**：见下方"XXL-JOB 部署指南"章节
 
 ## XXL-JOB 部署指南
@@ -194,17 +195,31 @@ xxl:
 1. 访问 `http://192.168.100.128:8090/xxl-job-admin`（默认账号 admin/123456）
 2. **执行器管理** → 新增执行器 → AppName: `finance-settle-service`
 3. **任务管理** → 新增任务：
-   - 任务描述：月度自动关账
-   - JobHandler：`monthClosingJob`
+   - 任务描述：月度关账提醒（给财务人员发"X天后关账"通知）
+   - JobHandler：`monthClosingNotifyJob`
    - Cron：`0 0 1 * * ?`（每日凌晨 1 点执行）
    - 路由策略：第一个
 4. 启动任务
+5. （**可选**）保留 `monthClosingJob` 任务为已废弃状态，本服务类内已不再做任何关账动作
 
 ### 5. 验证
 
 启动 `finance-settle-service` 后，在 admin 控制台查看：
 - 执行器列表中 `finance-settle-service` 在线状态为"在线"
-- 手动执行一次 `monthClosingJob`，查看调度日志
+- 手动执行一次 `monthClosingNotifyJob`，查看调度日志
+- 检查 `sys_notification` 表是否新增了 type=REMIND 且 biz_type=MONTH_CLOSE 的记录（接收人 role_key=FINANCE）
+
+### 6. 关账业务规则（2026-08-17 业务侧确认）
+
+| 项目 | 规则 |
+|---|---|
+| 关账动作 | **财务人员手动点击**，系统不再自动关账 |
+| close_day 含义 | 仅作为"提醒日"使用，xxl-job 在 close_day-3 / close_day-1 / close_day 各发一次提醒 |
+| 关账硬约束 | 当月所有报销单必须不在 待提交/待审批/待付款/付款失败 状态才能关账，否则报错并列出明细 |
+| 关账后 SUBMIT | 默认拒绝，受 `allow_post_submit=1` 放行 |
+| 关账后 APPROVE | 允许继续（保证存量单走完审批） |
+| 关账后 PAY | 允许继续（保证存量单走完付款） |
+| 提醒接收人 | 仅本租户 role_key=FINANCE 的员工 |
 
 ## 优化路线图
 
